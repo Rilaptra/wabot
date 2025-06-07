@@ -4,10 +4,7 @@ import * as dotenv from "dotenv";
 import chalk from "chalk";
 import { CallableWithSingleStringArg } from "./types";
 import { DiscordEmbed } from "./interfaces";
-import sharp from "sharp";
 import { spawn } from "child_process";
-import { Writable } from "stream";
-
 dotenv.config();
 
 export async function sendDiscordWebhook({
@@ -187,10 +184,10 @@ export async function getQuotedMessage(
   } as proto.IWebMessageInfo & { currentMessage?: proto.IWebMessageInfo };
 }
 
-export /**
+/**
  * Mencari media (gambar/video) di pesan saat ini atau di pesan yang di-quote.
  */
-async function findMedia(
+export async function findMedia(
   message: proto.IWebMessageInfo
 ): Promise<proto.IWebMessageInfo | null> {
   // Cek pesan saat ini
@@ -255,4 +252,116 @@ export async function findSticker(
   }
 
   return null;
+}
+
+/**
+ * Converts a video buffer (MP4, WEBP, etc.) to a GIF buffer using ffmpeg.
+ * @param inputBuffer The video data as a Buffer.
+ * @returns A Promise that resolves with the GIF data as a Buffer.
+ */
+export function convertToGif(inputBuffer: Buffer): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    // ffmpeg arguments for converting to a high-quality, reasonably-sized GIF.
+    // -i pipe:0: Read input from stdin.
+    // -vf "fps=18,scale=320:-1:flags=lanczos": Video filter. Set FPS to 15, scale width to 320px (maintaining aspect ratio), use high-quality lanczos scaler.
+    // -f gif: Force output format to GIF.
+    // pipe:1: Write output to stdout.
+    const ffmpegArgs = [
+      "-i",
+      "pipe:0",
+      "-vf",
+      "fps=15,scale=320:-1:flags=lanczos",
+      "-f",
+      "gif",
+      "pipe:1",
+    ];
+
+    const ffmpeg = spawn("ffmpeg", ffmpegArgs);
+
+    const chunks: Buffer[] = [];
+    let errorOutput = "";
+
+    // Pipe the input buffer to ffmpeg's stdin
+    ffmpeg.stdin.write(inputBuffer);
+    ffmpeg.stdin.end();
+
+    // Collect the output GIF data from stdout
+    ffmpeg.stdout.on("data", (chunk) => {
+      chunks.push(chunk);
+    });
+
+    // Collect any error messages
+    ffmpeg.stderr.on("data", (data) => {
+      errorOutput += data.toString();
+    });
+
+    // Handle process exit
+    ffmpeg.on("close", (code) => {
+      if (code === 0) {
+        resolve(Buffer.concat(chunks));
+      } else {
+        console.error("ffmpeg stderr:", errorOutput);
+        reject(
+          new Error(`ffmpeg process exited with code ${code}: ${errorOutput}`)
+        );
+      }
+    });
+
+    // Handle spawn errors (e.g., ffmpeg not found)
+    ffmpeg.on("error", (err) => {
+      reject(
+        new Error(
+          `Failed to spawn ffmpeg: ${err.message}. Is ffmpeg installed and in your PATH?`
+        )
+      );
+    });
+  });
+}
+
+/**
+ * Menampilkan progress bar yang dioptimalkan di terminal.
+ * @param current - Nilai saat ini.
+ * @param total - Nilai total untuk mencapai 100%.
+ * @param timestamp - Waktu mulai proses (misal, Date.now() saat mulai).
+ * @param options - Opsi tambahan seperti panjang bar dan judul.
+ */
+export function progressBar(
+  current: number,
+  total: number,
+  timestamp: number,
+  options: { length?: number; title?: string } = {}
+) {
+  const { length = 40, title = "Task" } = options;
+  const elapsedMs = Date.now() - timestamp;
+  const progress = Math.min(1, current / total);
+
+  const filledLength = Math.round(length * progress);
+  const emptyLength = length - filledLength;
+
+  const totalSeconds = Math.floor(elapsedMs / 1000);
+  const hours = Math.floor(totalSeconds / 3600)
+    .toString()
+    .padStart(2, "0");
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+    .toString()
+    .padStart(2, "0");
+  const seconds = (totalSeconds % 60).toString().padStart(2, "0");
+  const timeString = `${hours}:${minutes}:${seconds}`;
+
+  const isComplete = progress >= 1;
+  const filledBar = (isComplete ? chalk.green : chalk.magenta)(
+    "━".repeat(filledLength)
+  );
+  const emptyBar = chalk.gray("━".repeat(emptyLength));
+  const bar = `${filledBar}${emptyBar}`;
+
+  const percentage = (isComplete ? chalk.green : chalk.magenta)(
+    `${(progress * 100).toFixed(0)}%`
+  );
+
+  console.log(
+    `Processing ${chalk.yellow.bold(
+      title
+    )}... ${bar} ${percentage} ${chalk.cyan(timeString)}`
+  );
 }

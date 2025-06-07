@@ -4,3 +4,4 @@ dist/
 baileys_auth_session/
 baileys.log
 prompt.md
+messages.json

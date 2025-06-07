@@ -1,8 +1,9 @@
 import { Boom } from "@hapi/boom";
 import { BaileysEventMap, DisconnectReason } from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
-import { generateLog, sendDiscordWebhook } from "../lib/utils";
+import { generateLog } from "../lib/utils";
 import { connectToWhatsApp, sock } from "../lib/socket";
+import { rmSync } from "fs";
 
 export default async function connectionUpdate({
   connection,
@@ -30,21 +31,21 @@ export default async function connectionUpdate({
           { type: "info", eventName: "connection.update" },
           `Requesting pairing code for ${phoneNumber}...`
         );
-        const code = await sock.requestPairingCode(phoneNumber);
+        const code = await sock.requestPairingCode(phoneNumber, "SIPILDEV");
         generateLog(
           { type: "info", eventName: "connection.update" },
           `Your Pairing code: ${code}`
         );
-        await sendDiscordWebhook({
-          embeds: [
-            {
-              fields: [{ name: "Pairing Code", value: code }],
-              color: 0xffff00,
-              timestamp: new Date().toISOString(),
-              footer: { text: "WhatsApp Bot" },
-            },
-          ],
-        });
+        // await sendDiscordWebhook({
+        //   embeds: [
+        //     {
+        //       fields: [{ name: "Pairing Code", value: code }],
+        //       color: 0xffff00,
+        //       timestamp: new Date().toISOString(),
+        //       footer: { text: "WhatsApp Bot" },
+        //     },
+        //   ],
+        // });
       } catch (error) {
         generateLog(
           { type: "error", eventName: "connection.update" },
@@ -56,14 +57,27 @@ export default async function connectionUpdate({
   }
 
   if (connection === "close") {
-    const shouldReconnect =
-      (lastDisconnect?.error as Boom)?.output?.statusCode !==
-      DisconnectReason.loggedOut;
+    const reason = (lastDisconnect?.error as Boom)?.output?.statusCode;
+    const shouldReconnect = reason !== DisconnectReason.loggedOut;
+    generateLog(
+      { type: "warn", eventName: "connection.update" },
+      "Connection closed. Reason:",
+      reason
+    );
 
     generateLog(
       { type: "warn", eventName: "connection.update" },
       `Connection closed due to: ${lastDisconnect?.error}, reconnecting: ${shouldReconnect}`
     );
+
+    // Connection Failure
+    if (reason === 405) {
+      generateLog(
+        { type: "warn", eventName: "connection.update" },
+        "Deleting baileys_auth_session..."
+      );
+      rmSync("./baileys_auth_session", { recursive: true });
+    }
 
     if (shouldReconnect) {
       // Koneksi ulang akan di-handle oleh loop di index.ts jika koneksi awal gagal.

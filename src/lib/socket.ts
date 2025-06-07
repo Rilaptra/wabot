@@ -5,18 +5,19 @@ import makeWASocket, {
 } from "@whiskeysockets/baileys";
 
 import P from "pino";
-import { readdirSync, rmSync, unlinkSync } from "fs";
+import { readdirSync } from "fs";
 import path from "path";
 import { generateLog } from "./utils";
 import { baileysEvents } from "./constants";
 import { MessageCommands } from "./interfaces";
 import { BaileysSocket } from "../socket";
+import { Messages } from "./message-store";
 
 let sock: BaileysSocket;
 // --- PERUBAHAN UTAMA DI SINI ---
 // Mendeteksi apakah kita sedang menjalankan file .ts (development) atau .js (production)
 const isDevelopment = __filename.endsWith(".ts");
-const rootDir = isDevelopment ? "src" : "dist"; // Menyesuaikan root directory
+const rootDir = isDevelopment ? "src" : "dist/src"; // Menyesuaikan root directory
 const fileExtension = isDevelopment ? ".ts" : ".js"; // Menyesuaikan ekstensi file
 
 export async function connectToWhatsApp(): Promise<BaileysSocket> {
@@ -33,7 +34,16 @@ export async function connectToWhatsApp(): Promise<BaileysSocket> {
     logger,
     browser: ["ios", "Chrome", "10.15.7"],
     generateHighQualityLinkPreview: true,
+    // Provide a default getMessage function for our store to patch
+    // This is important for Baileys v6+
+    getMessage: async (key) => {
+      // You can add a fallback to fetch from a DB like Prisma or Mongo here
+      // For now, we return undefined, and our message store will handle it.
+      return undefined;
+    },
   }) as BaileysSocket;
+
+  await Messages.bind(10000);
 
   sock.saveCreds = saveCreds;
   sock.commands = new Map<string, MessageCommands>();

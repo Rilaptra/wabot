@@ -7,7 +7,7 @@ import {
   isJidUser,
 } from "@whiskeysockets/baileys";
 import { sock } from "../lib/socket";
-import { generateLog, getMedia, getQuotedMessage } from "../lib/utils";
+import { generateLog } from "../lib/utils";
 import { getConfig } from "../lib/config";
 import { Chat } from "../lib/interfaces";
 

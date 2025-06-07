@@ -1,4 +1,4 @@
-import { delay, getChatId } from "@whiskeysockets/baileys";
+import { delay } from "@whiskeysockets/baileys";
 import { MessageCommands } from "../../../lib/interfaces";
 import { sock } from "../../../lib/socket";
 

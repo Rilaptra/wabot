@@ -24,13 +24,11 @@ export default {
     const authorName = parts[2] || "Erzy.sh Bot";
 
     let mediaBuffer: Buffer | null = null;
-    let isVideo = false;
 
     try {
       const mediaResult = await findMedia(message);
 
       if (mediaResult) {
-        isVideo = mediaResult.message?.videoMessage ? true : false;
         mediaBuffer = await downloadMediaMessage(mediaResult, "buffer", {});
       } else {
         const url = args.find((arg) => arg.startsWith("http"));
@@ -39,9 +37,6 @@ export default {
             text: "> _Downloading media from URL..._",
           });
           mediaBuffer = await downloadFromUrl(url);
-          if (url.endsWith(".mp4") || url.endsWith(".gif")) {
-            isVideo = true;
-          }
         }
       }
 

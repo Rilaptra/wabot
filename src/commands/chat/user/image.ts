@@ -3,6 +3,7 @@ import { sock } from "../../../lib/socket";
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import sharp from "sharp";
 import { findSticker, downloadFromUrl } from "../../../lib/utils";
+import { getConfig } from "../../../lib/config";
 
 export default {
   name: "image",
@@ -10,7 +11,9 @@ export default {
     "Converts a sticker to an image or fetches an image from a URL. Supports png, jpg, and webp formats.",
   aliases: ["toimg", "toimage", "img"],
   isAdminCommand: false,
-  usage: ".image [format] (reply to sticker)\n.image <URL> [format]",
+  usage: `image [format] (reply to sticker)\`\n\`${
+    getConfig().prefix
+  }image <URL> [format]`,
   async execute(message, args, chat) {
     let inputBuffer: Buffer | null = null;
     let outputFormat: string;
@@ -49,7 +52,7 @@ export default {
           return await sock.sendMessage(
             chat.id,
             {
-              text: `> _Please reply to a sticker or provide a valid image URL._\n\n*Usage:*\n${this.usage}`,
+              text: `> _Please reply to a sticker or provide a valid image URL._`,
             },
             { quoted: message }
           );
@@ -74,14 +77,13 @@ export default {
 
       // Validate the requested output format
       if (!supportedFormats.includes(outputFormat)) {
-        await sock.sendMessage(
+        return await sock.sendMessage(
           chat.id,
           {
             text: `> _Unsupported format: *${outputFormat}*._\n> _Defaulting to PNG._`,
           },
           { quoted: message }
         );
-        outputFormat = "png";
       }
 
       // Process the image using Sharp
