@@ -1,90 +1,118 @@
 import {
   BaileysEventMap,
   extractMessageContent,
-  getChatId,
   isJidBroadcast,
   isJidGroup,
   isJidStatusBroadcast,
   isJidUser,
 } from "@whiskeysockets/baileys";
 import { sock } from "../lib/socket";
-import { generateLog } from "../lib/utils";
-import { BOT_CONFIG } from "../lib/constants";
+import { generateLog, getMedia, getQuotedMessage } from "../lib/utils";
+import { getConfig } from "../lib/config";
+import { Chat } from "../lib/interfaces";
 
 export default async function messageUpsert({
   messages,
-  type,
-  requestId,
 }: BaileysEventMap["messages.upsert"]) {
-  const [mainMessage, ...other] = messages;
-  if (!mainMessage || !mainMessage.message) return;
+  const m = messages[0];
+  // if (!m || !m.message || m.key.fromMe) return;
 
-  if (mainMessage.key.fromMe) {
-    return;
-  }
-
-  const chatId = getChatId(mainMessage.key);
-  const chat = {
-    id: chatId,
-    from: mainMessage.key.participant || chatId,
-    isGroup: isJidGroup(chatId),
-    isUser: isJidUser(chatId),
-    isBroadcast: isJidBroadcast(chatId),
-    isStatus: isJidStatusBroadcast(chatId),
+  // Ekstrak info penting dari pesan
+  const chat: Chat = {
+    id: m.key.remoteJid!,
+    isGroup: isJidGroup(m.key.remoteJid!),
+    isUser: isJidUser(m.key.remoteJid!),
+    isBroadcast: isJidBroadcast(m.key.remoteJid!),
+    isStatus: isJidStatusBroadcast(m.key.remoteJid!),
   };
-  const content = extractMessageContent(mainMessage.message);
-  if (!content) {
+
+  if (chat.isStatus) return;
+
+  const sender = m.key.participant || m.key.remoteJid!;
+
+  const content = extractMessageContent(m.message);
+  if (!content) return;
+
+  const body =
+    content.conversation ||
+    content.extendedTextMessage?.text ||
+    content.imageMessage?.caption ||
+    content.videoMessage?.caption ||
+    "";
+  if (!body) return;
+
+  const { prefix, admins } = getConfig();
+  const usedPrefix = prefix.find((p) => body.startsWith(p));
+
+  // Jika pesan tidak diawali dengan prefix, abaikan
+  if (!usedPrefix) return;
+
+  // Parsing command dan argumen
+  const args = body.slice(usedPrefix.length).trim().split(/ +/);
+  const commandName = args.shift()?.toLowerCase();
+  if (!commandName) return;
+
+  const command = sock.commands.get(commandName);
+
+  // Handler jika command tidak ditemukan
+  if (!command) {
+    // Bisa ditambahkan feedback "Command not found" jika diinginkan
+    await sock.sendMessage(chat.id, { text: `> _*Command not found!*_` });
     return;
   }
 
-  const args = (
-    content.conversation ||
-    content.videoMessage?.caption ||
-    content.imageMessage?.caption
-  )?.split(" ");
-
-  if (!args) return;
-
-  const command = args.shift()!;
-  if (!BOT_CONFIG.prefix.every((p) => command.startsWith(p))) return;
-
-  const validCommand = sock.commands.get(
-    command.slice(BOT_CONFIG.prefix.length)
-  );
-  if (!validCommand)
-    return sock.sendMessage(chatId, { text: "> _*Command not found!*_" });
-  if (validCommand.category) {
-    if (validCommand.category.length === 1) {
-      if (validCommand.category[0] === "group" && !chat.isGroup) {
-        return sock.sendMessage(chatId, {
-          text: `> _*Please use this command in group*_`,
-        });
-      } else if (validCommand.category[0] === "chat" && !chat.isUser) {
-        return sock.sendMessage(chatId, {
-          text: `> _*Please use this command in chat*_`,
-        });
-      }
-    }
+  // --- VALIDASI ---
+  // 1. Validasi Kategori (Group/Chat)
+  if (
+    command.category?.length === 1 &&
+    command.category?.[0] === "group" &&
+    !chat.isGroup
+  ) {
+    return sock.sendMessage(chat.id, {
+      text: `> _*Command ini hanya bisa digunakan di dalam grup.*_`,
+    });
+  }
+  if (
+    command.category?.length === 1 &&
+    command.category?.[0] === "chat" &&
+    !chat.isUser
+  ) {
+    return sock.sendMessage(chat.id, {
+      text: `> _*Command ini hanya bisa digunakan di personal chat.*_`,
+    });
   }
 
-  if (validCommand.role) {
-    if (validCommand.role.length === 1) {
-      if (
-        validCommand.role[0] === "admin" &&
-        !BOT_CONFIG.admins.includes(chat.from.split("@")[0])
-      ) {
-        return sock.sendMessage(chatId, {
-          text: `> _*You don't have permission to use this command*_`,
-        });
-      }
-    }
+  // 2. Validasi Role (Admin/User)
+  const senderId = sender.split("@")[0];
+  if (command.isAdminCommand && !admins.includes(senderId)) {
+    return sock.sendMessage(chat.id, {
+      text: `> _*Hanya admin bot yang bisa menggunakan command ini.*_`,
+    });
   }
 
-  validCommand.execute(mainMessage, args, chat, messages);
-
-  generateLog(
-    { type: "info", eventName: "messages.upsert" },
-    "Command executed:",
-    validCommand.name
-  );
+  // --- EKSEKUSI COMMAND ---
+  try {
+    await command.execute(m, args, chat, messages);
+    generateLog(
+      {
+        type: "info",
+        eventName: "messages.upsert",
+        system: "CommandExecution",
+      },
+      `[${command.name}] executed by ${senderId} in ${chat.id}`
+    );
+  } catch (error) {
+    generateLog(
+      {
+        type: "error",
+        eventName: "messages.upsert",
+        system: "CommandExecution",
+      },
+      `Error executing command [${command.name}]:`,
+      error
+    );
+    await sock.sendMessage(chat.id, {
+      text: `> _*Oops, terjadi error saat menjalankan command...*_`,
+    });
+  }
 }

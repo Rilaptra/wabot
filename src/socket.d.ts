@@ -1,9 +1,7 @@
-import makeWASocket from "@whiskeysockets/baileys";
+import { WASocket } from "@whiskeysockets/baileys";
 import { MessageCommands } from "./lib/interfaces";
 
-namespace makeWASocket {
-  export type Socket = ReturnType<typeof makeWASocket> & {
-    saveCreds: () => Promise<void>;
-    commands: Map<string, MessageCommands>;
-  };
-}
+export type BaileysSocket = WASocket & {
+  saveCreds: () => Promise<void>;
+  commands: Map<string, MessageCommands>;
+};

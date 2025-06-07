@@ -3,3 +3,4 @@ dist/
 .env
 baileys_auth_session/
 baileys.log
+prompt.md

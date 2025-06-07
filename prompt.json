@@ -1,0 +1,35 @@
+{
+  "commands": {
+    "chat": {
+      "admin": {
+        "prefix.ts": "src/commands/chat/admin/prefix.ts"
+      },
+      "user": {
+        "help.ts": "src/commands/chat/user/help.ts",
+        "image.ts": "src/commands/chat/user/image.ts",
+        "ping.ts": "src/commands/chat/user/ping.ts",
+        "sticker.ts": "src/commands/chat/user/sticker.ts"
+      }
+    },
+    "group": {
+      "admin": {},
+      "user": {}
+    }
+  },
+  "env.d.ts": "src/env.d.ts",
+  "events": {
+    "connection.update.ts": "src/events/connection.update.ts",
+    "creds.update.ts": "src/events/creds.update.ts",
+    "messages.upsert.ts": "src/events/messages.upsert.ts"
+  },
+  "index.ts": "src/index.ts",
+  "lib": {
+    "config.ts": "src/lib/config.ts",
+    "constants.ts": "src/lib/constants.ts",
+    "interfaces.ts": "src/lib/interfaces.ts",
+    "socket.ts": "src/lib/socket.ts",
+    "types.ts": "src/lib/types.ts",
+    "utils.ts": "src/lib/utils.ts"
+  },
+  "socket.d.ts": "src/socket.d.ts"
+}

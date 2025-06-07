@@ -39,7 +39,8 @@ export interface Chat {
 export interface MessageCommands {
   name: string;
   description: string;
-  role?: ["admin" | "user", ("admin" | "user")?];
+  usage?: string; // Menambahkan properti 'usage'
+  isAdminCommand?: boolean;
   category?: ["group" | "chat", ("group" | "chat")?];
   aliases?: string[];
   execute: (

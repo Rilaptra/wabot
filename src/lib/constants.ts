@@ -29,9 +29,4 @@ export const baileysEvents: BaileysEventMapKeys[] = [
   "labels.association",
 ];
 
-export const BOT_CONFIG = {
-  prefix: ["."],
-  admins: ["6289683094141", "628895907538"],
-};
-
 export const MESSAGE_QUEUE = [];
