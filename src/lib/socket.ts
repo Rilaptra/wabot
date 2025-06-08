@@ -13,7 +13,7 @@ import { MessageCommands } from "./interfaces";
 import { BaileysSocket } from "../socket";
 import { Messages } from "./message-store";
 
-let sock: BaileysSocket;
+let sock: BaileysSocket = {} as BaileysSocket;
 // --- PERUBAHAN UTAMA DI SINI ---
 // Mendeteksi apakah kita sedang menjalankan file .ts (development) atau .js (production)
 const isDevelopment = __filename.endsWith(".ts");

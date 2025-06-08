@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { generateLog, progressBar } from "../lib/utils";
 import { connectToWhatsApp, sock } from "../lib/socket";
 import { rmSync, writeFileSync } from "fs";
+import { Server } from "../lib/server";
 
 export default async function connectionUpdate({
   connection,
@@ -67,6 +68,13 @@ export default async function connectionUpdate({
     }
   }
 
+  if (connection) {
+    Server.botState = { ...Server.botState, connection };
+  }
+  if (lastDisconnect) {
+    Server.botState = { ...Server.botState, lastDisconnect };
+  }
+
   if (connection === "close") {
     const reason = (lastDisconnect?.error as Boom)?.output?.statusCode;
     const shouldReconnect = reason !== DisconnectReason.loggedOut;
@@ -118,5 +126,6 @@ export default async function connectionUpdate({
       { type: "success", eventName: "connection.update" },
       "Connection opened successfully."
     );
+    sock.ready = true;
   }
 }

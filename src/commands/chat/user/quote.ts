@@ -1,6 +1,6 @@
 import { MessageCommands } from "../../../lib/interfaces";
 import { Messages } from "../../../lib/message-store";
-import { getRandomQuote } from "../../../lib/quoteFetcher";
+import { getRandomQuote } from "../../../lib/utils";
 
 export default {
   name: "quote",
@@ -17,7 +17,8 @@ export default {
       console.error("Error in quote command:", error.message);
       // The error message from getRandomQuote is already quite descriptive.
       // We can choose to use it directly or provide a more generic one for the chat.
-      let chatErrorMessage = "Sorry, I couldn't fetch a quote at the moment. Please try again later.";
+      let chatErrorMessage =
+        "Sorry, I couldn't fetch a quote at the moment. Please try again later.";
       if (error instanceof Error) {
         // You might want to log error.message to the console
         // but display a simpler message to the user.
@@ -28,9 +29,9 @@ export default {
       }
       // Ensure we don't send overly technical Axios messages to chat.
       if (chatErrorMessage.includes("API responded with status")) {
-          chatErrorMessage = "Could not retrieve a quote due to a server error. Please try again later.";
+        chatErrorMessage =
+          "Could not retrieve a quote due to a server error. Please try again later.";
       }
-
 
       await Messages.send(chat.id, {
         text: chatErrorMessage,

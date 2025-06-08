@@ -3,7 +3,7 @@ import axios from "axios";
 import * as dotenv from "dotenv";
 import chalk from "chalk";
 import { CallableWithSingleStringArg } from "./types";
-import { DiscordEmbed } from "./interfaces";
+import { DiscordEmbed, Quote, QuoteResponse } from "./interfaces";
 import { spawn } from "child_process";
 dotenv.config();
 
@@ -331,7 +331,7 @@ export function progressBar(
   timestamp: number,
   options: { length?: number; title?: string } = {}
 ) {
-  const { length = 40, title = "Task" } = options;
+  const { length = 25, title = "Task" } = options;
   const elapsedMs = Date.now() - timestamp;
   const progress = Math.min(1, current / total);
 
@@ -359,9 +359,48 @@ export function progressBar(
     `${(progress * 100).toFixed(0)}%`
   );
 
-  console.log(
+  generateLog(
+    { type: "info", system: "progressBar" },
     `Processing ${chalk.yellow.bold(
       title
     )}... ${bar} ${percentage} ${chalk.cyan(timeString)}`
   );
+}
+
+export async function getRandomQuote(): Promise<Quote> {
+  try {
+    const response = await axios.get<QuoteResponse>(
+      "https://api.quotable.io/random"
+    );
+    if (response.data && response.data.content && response.data.author) {
+      return {
+        quote: response.data.content,
+        author: response.data.author,
+      };
+    } else {
+      throw new Error("Invalid quote data received from API.");
+    }
+  } catch (error: any) {
+    if (axios.isAxiosError(error)) {
+      console.error("Axios error fetching quote:", error.message);
+      if (error.response) {
+        throw new Error(
+          `Failed to fetch quote. API responded with status ${error.response.status} - ${error.response.statusText}`
+        );
+      } else if (error.request) {
+        throw new Error(
+          "Failed to fetch quote. No response received from API."
+        );
+      } else {
+        throw new Error(`Failed to fetch quote: ${error.message}`);
+      }
+    } else {
+      console.error("Unexpected error fetching quote:", error.message);
+      throw new Error(
+        `Failed to fetch quote: ${
+          error.message || "An unknown error occurred."
+        }`
+      );
+    }
+  }
 }

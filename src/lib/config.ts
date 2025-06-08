@@ -9,6 +9,7 @@ const configPath = path.join(process.cwd(), "config.json");
 interface IConfig {
   prefix: string[];
   admins: string[];
+  port?: number;
 }
 
 // Inisialisasi konfigurasi default
@@ -68,10 +69,4 @@ export async function saveConfig(): Promise<void> {
   }
 }
 
-/**
- * Mendapatkan konfigurasi yang sedang berjalan.
- * @returns {IConfig} Objek konfigurasi.
- */
-export function getConfig(): IConfig {
-  return config;
-}
+export { config };

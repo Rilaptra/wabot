@@ -1,5 +1,5 @@
 import { MessageCommands } from "../../../lib/interfaces";
-import { getConfig, saveConfig } from "../../../lib/config";
+import { config, saveConfig } from "../../../lib/config";
 import { Messages } from "../../../lib/message-store";
 
 export default {
@@ -11,8 +11,6 @@ export default {
   usage: "prefix <new_prefix>", // Menambahkan 'usage'
 
   async execute(message, args, chat) {
-    const config = getConfig();
-
     if (args.length === 0) {
       await Messages.send(chat.id, {
         text: `> _Prefix saat ini adalah: *${config.prefix.join(

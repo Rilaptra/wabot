@@ -1,4 +1,11 @@
 {
+  "api": {
+    "bot": {
+      "[slug]": {
+        "route.ts": "src/api/bot/[slug]/route.ts"
+      }
+    }
+  },
   "commands": {
     "chat": {
       "admin": {
@@ -9,6 +16,7 @@
         "help.ts": "src/commands/chat/user/help.ts",
         "image.ts": "src/commands/chat/user/image.ts",
         "ping.ts": "src/commands/chat/user/ping.ts",
+        "quote.ts": "src/commands/chat/user/quote.ts",
         "sticker.ts": "src/commands/chat/user/sticker.ts",
         "test.ts": "src/commands/chat/user/test.ts"
       }
@@ -27,10 +35,13 @@
   },
   "index.ts": "src/index.ts",
   "lib": {
+    "api-handler.ts": "src/lib/api-handler.ts",
+    "api-utils.ts": "src/lib/api-utils.ts",
     "config.ts": "src/lib/config.ts",
     "constants.ts": "src/lib/constants.ts",
     "interfaces.ts": "src/lib/interfaces.ts",
     "message-store.ts": "src/lib/message-store.ts",
+    "server.ts": "src/lib/server.ts",
     "socket.ts": "src/lib/socket.ts",
     "types.ts": "src/lib/types.ts",
     "utils.ts": "src/lib/utils.ts"

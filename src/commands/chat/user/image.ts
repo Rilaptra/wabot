@@ -3,7 +3,7 @@ import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import { Messages } from "../../../lib/message-store";
 import sharp from "sharp";
 import { findSticker, findMedia, downloadFromUrl } from "../../../lib/utils";
-import { getConfig } from "../../../lib/config";
+import { config } from "../../../lib/config";
 
 export default {
   name: "image",
@@ -11,9 +11,7 @@ export default {
     "Converts a sticker/image to a different image format, or fetches an image from a URL. Supports png, jpg, and webp.",
   aliases: ["toimg", "toimage", "img"],
   isAdminCommand: false,
-  usage: `${getConfig().prefix}image [format] (reply to sticker/image)\n${
-    getConfig().prefix
-  }image <URL> [format]`,
+  usage: `${config.prefix}image [format] (reply to sticker/image)\n${config.prefix}image <URL> [format]`,
   async execute(message, args, chat) {
     let inputBuffer: Buffer | null = null;
     let outputFormat: string;

@@ -8,7 +8,7 @@ import {
 } from "@whiskeysockets/baileys";
 import { sock } from "../lib/socket";
 import { generateLog } from "../lib/utils";
-import { getConfig } from "../lib/config";
+import { config } from "../lib/config";
 import { Chat } from "../lib/interfaces";
 
 export default async function messageUpsert({
@@ -41,7 +41,7 @@ export default async function messageUpsert({
     "";
   if (!body) return;
 
-  const { prefix, admins } = getConfig();
+  const { prefix, admins } = config;
   const usedPrefix = prefix.find((p) =>
     new RegExp(`^\\${p}\\s?\\w+`).test(body)
   );

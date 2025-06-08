@@ -43,10 +43,6 @@ try {
     console.log("Struktur file tidak berubah. Membuat prompt.md...");
     const prompt = existingPrompt;
     const files = [
-      prompt.lib["interfaces.ts"],
-      prompt.lib["utils.ts"],
-      prompt.commands.chat.user["gif.ts"],
-      prompt.commands.chat.user["sticker.ts"],
     ];
 
     let template = "";

@@ -1,48 +1,55 @@
-import * as dotenv from "dotenv";
-import { connectToWhatsApp } from "./lib/socket";
-import { generateLog } from "./lib/utils";
-import { loadConfig } from "./lib/config";
-import { startExpressServer } from "./server"; // Import the server starter
+import { connectToWhatsApp, sock } from "./lib/socket";
+import { Server } from "./lib/server";
+import { generateLog, progressBar } from "./lib/utils";
+import chalk from "chalk";
 
-// Load environment variables
-dotenv.config();
-
-const RETRY_DELAY = 5000;
-
-/**
- * Fungsi utama untuk menjalankan bot.
- * Meng-handle koneksi awal dan mencoba kembali jika gagal.
- */
+const timestamp = Date.now();
 async function main() {
-  try {
-    // Muat konfigurasi
-    await loadConfig();
+  sock.ready = false;
+  progressBar(0, 3, timestamp, { title: "Starting Server API" });
+  const server = new Server({ connection: "connecting" });
 
-    // Mulai koneksi ke WhatsApp dan server Express secara bersamaan
-    await Promise.all([
-      connectToWhatsApp(),
-      startExpressServer()
-    ]);
+  progressBar(1, 3, timestamp, { title: "Loading WhatsApp Bot" });
+  const botInstance = await connectToWhatsApp();
 
-    generateLog(
-      { type: "info", system: "Main" },
-      "Bot and Express server started successfully."
-    );
+  progressBar(2, 3, timestamp, { title: "Starting Server" });
+  Server.botInstance = botInstance;
+  await server.start();
 
-  } catch (error) {
+  progressBar(3, 3, timestamp, { title: "Starting Server!" });
+  generateLog(
+    { type: "info", system: "main" },
+    chalk.green("Bot and Server started successfully!")
+  );
+  const shutdown = async (signal: string) => {
     generateLog(
-      { type: "error", system: "Main" },
-      "Failed to start the application (Bot or Express Server):",
-      error
+      { type: "warn", system: "main" },
+      `Menerima sinyal ${signal}. Memulai graceful shutdown...`
     );
-    generateLog(
-      { type: "info", system: "Main" },
-      `Retrying application startup in ${RETRY_DELAY / 1000} seconds...`
-    );
-    // Tunggu sebelum mencoba lagi
-    setTimeout(main, RETRY_DELAY);
-  }
+    try {
+      await server.stop();
+      botInstance.end(new Error("Shutdown by " + signal));
+      generateLog({ type: "warn", system: "main" }, "Sampai jumpa!");
+      process.exit(0);
+    } catch (err) {
+      generateLog(
+        { type: "error", system: "main" },
+        "Gagal melakukan graceful shutdown:",
+        err
+      );
+      process.exit(1);
+    }
+  };
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
 
-// Jalankan fungsi utama
-main();
+main().catch((err) => {
+  generateLog(
+    { type: "error", system: "main" },
+    "❌ Terjadi error fatal saat menjalankan aplikasi:",
+    err
+  );
+  process.exit(1);
+});

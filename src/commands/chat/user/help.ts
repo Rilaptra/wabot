@@ -1,6 +1,6 @@
 import { MessageCommands } from "../../../lib/interfaces";
 import { sock } from "../../../lib/socket";
-import { getConfig } from "../../../lib/config";
+import { config } from "../../../lib/config";
 import { Messages } from "../../../lib/message-store";
 
 export default {
@@ -12,7 +12,7 @@ export default {
   usage: "help <command_name>",
 
   async execute(message, args, chat) {
-    const { prefix } = getConfig();
+    const { prefix } = config;
     const commands = sock.commands;
     const sisaUptime = (
       (new Date(2025, 5, 19).getTime() - Date.now()) /

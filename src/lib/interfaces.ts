@@ -50,3 +50,13 @@ export interface MessageCommands {
     messages: proto.IWebMessageInfo[]
   ) => Promise<void>;
 }
+
+export interface QuoteResponse {
+  content: string;
+  author: string;
+}
+
+export interface Quote {
+  quote: string;
+  author: string;
+}
