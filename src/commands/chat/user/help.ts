@@ -1,6 +1,7 @@
 import { MessageCommands } from "../../../lib/interfaces";
 import { sock } from "../../../lib/socket";
 import { getConfig } from "../../../lib/config";
+import { Messages } from "../../../lib/message-store";
 
 export default {
   name: "help",
@@ -46,7 +47,7 @@ export default {
 
       helpText += `_Ketik ${prefix[0]}help <command_name> untuk melihat detail._`;
 
-      await sock.sendMessage(chat.id, { text: helpText });
+      await Messages.send(chat.id, { text: helpText });
     } else {
       // Menampilkan detail command dengan desain baru yang lebih menarik
       const commandName = args[0].toLowerCase();
@@ -57,7 +58,7 @@ export default {
         );
 
       if (!command) {
-        return sock.sendMessage(chat.id, {
+        return Messages.send(chat.id, {
           text: `> _*Command tidak ditemukan: ${commandName}*_`,
         });
       }
@@ -89,7 +90,7 @@ export default {
       detailText += `│\n`;
       detailText += `╰───「 *Erzy.sh Bot (${sisaUptime} hari)* 」`;
 
-      await sock.sendMessage(chat.id, { text: detailText });
+      await Messages.send(chat.id, { text: detailText });
     }
   },
 } as MessageCommands;

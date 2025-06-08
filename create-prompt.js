@@ -43,19 +43,21 @@ try {
     console.log("Struktur file tidak berubah. Membuat prompt.md...");
     const prompt = existingPrompt;
     const files = [
-      prompt.commands.chat.user["image.ts"],
       prompt.lib["interfaces.ts"],
       prompt.lib["utils.ts"],
+      prompt.commands.chat.user["gif.ts"],
+      prompt.commands.chat.user["sticker.ts"],
     ];
 
     let template = "";
     for (const file of files) {
-      template += `// ${file}\n\`\`\`typescript\n`;
+      template += `// ${file}\n\`\`\`${file.match(/.*\.(\w+)$/)[1]}\n`;
       template += fs.readFileSync(file, "utf-8");
       template += "\n```\n\n";
     }
     fs.writeFileSync("prompt.md", template);
     console.log("prompt.md berhasil dibuat dan prompt.json telah direset.");
+    console.log("Membuka prompt.md...");
   } else {
     console.log("Struktur file berubah. Memperbarui prompt.json...");
     fs.writeFileSync(promptFilePath, JSON.stringify(currentDirObject, null, 2));

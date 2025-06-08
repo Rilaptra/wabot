@@ -21,7 +21,7 @@ const rootDir = isDevelopment ? "src" : "dist/src"; // Menyesuaikan root directo
 const fileExtension = isDevelopment ? ".ts" : ".js"; // Menyesuaikan ekstensi file
 
 export async function connectToWhatsApp(): Promise<BaileysSocket> {
-  const logger = P({ level: "trace" }, P.destination("baileys.log"));
+  const logger = P({ level: "silent" }, P.destination("baileys.log"));
   const { state, saveCreds } = await useMultiFileAuthState(
     "baileys_auth_session"
   );
@@ -36,15 +36,9 @@ export async function connectToWhatsApp(): Promise<BaileysSocket> {
     generateHighQualityLinkPreview: true,
     // Provide a default getMessage function for our store to patch
     // This is important for Baileys v6+
-    getMessage: async (key) => {
-      // You can add a fallback to fetch from a DB like Prisma or Mongo here
-      // For now, we return undefined, and our message store will handle it.
-      return undefined;
-    },
   }) as BaileysSocket;
 
-  await Messages.bind(10000);
-
+  Messages.bind(50_000);
   sock.saveCreds = saveCreds;
   sock.commands = new Map<string, MessageCommands>();
 

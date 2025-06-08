@@ -5,10 +5,12 @@
         "prefix.ts": "src/commands/chat/admin/prefix.ts"
       },
       "user": {
+        "gif.ts": "src/commands/chat/user/gif.ts",
         "help.ts": "src/commands/chat/user/help.ts",
         "image.ts": "src/commands/chat/user/image.ts",
         "ping.ts": "src/commands/chat/user/ping.ts",
-        "sticker.ts": "src/commands/chat/user/sticker.ts"
+        "sticker.ts": "src/commands/chat/user/sticker.ts",
+        "test.ts": "src/commands/chat/user/test.ts"
       }
     },
     "group": {
@@ -20,13 +22,15 @@
   "events": {
     "connection.update.ts": "src/events/connection.update.ts",
     "creds.update.ts": "src/events/creds.update.ts",
-    "messages.upsert.ts": "src/events/messages.upsert.ts"
+    "messages.upsert.ts": "src/events/messages.upsert.ts",
+    "messaging-history.set.ts": "src/events/messaging-history.set.ts"
   },
   "index.ts": "src/index.ts",
   "lib": {
     "config.ts": "src/lib/config.ts",
     "constants.ts": "src/lib/constants.ts",
     "interfaces.ts": "src/lib/interfaces.ts",
+    "message-store.ts": "src/lib/message-store.ts",
     "socket.ts": "src/lib/socket.ts",
     "types.ts": "src/lib/types.ts",
     "utils.ts": "src/lib/utils.ts"

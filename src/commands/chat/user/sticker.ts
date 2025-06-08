@@ -1,14 +1,13 @@
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import Sticker, { StickerTypes } from "wa-sticker-formatter";
 import { MessageCommands } from "../../../lib/interfaces";
-import { sock } from "../../../lib/socket";
 import { findMedia, downloadFromUrl, generateLog } from "../../../lib/utils";
+import { Messages } from "../../../lib/message-store";
 
 export default {
   name: "sticker",
   description: "Membuat stiker dari gambar, video, gif, atau URL.",
   aliases: ["s", "stiker"],
-  role: ["admin", "user"],
   category: ["chat", "group"],
   usage:
     ".sticker (sambil kirim/balas media) | .sticker <url> | .s | Pack | Author",
@@ -33,7 +32,7 @@ export default {
       } else {
         const url = args.find((arg) => arg.startsWith("http"));
         if (url) {
-          await sock.sendMessage(chat.id, {
+          await Messages.send(chat.id, {
             text: "> _Downloading media from URL..._",
           });
           mediaBuffer = await downloadFromUrl(url);
@@ -41,12 +40,12 @@ export default {
       }
 
       if (!mediaBuffer) {
-        return await sock.sendMessage(chat.id, {
+        return await Messages.send(chat.id, {
           text: "> _Send/reply to an image/video/gif, or provide a URL to create a sticker._",
         });
       }
 
-      await sock.sendMessage(chat.id, {
+      await Messages.send(chat.id, {
         text: "> _Processing sticker, please wait..._ ✨",
       });
 
@@ -59,7 +58,7 @@ export default {
 
       const stickerBuffer = await sticker.toBuffer();
 
-      await sock.sendMessage(
+      await Messages.send(
         chat.id,
         {
           sticker: stickerBuffer,
@@ -68,7 +67,7 @@ export default {
       );
     } catch (error) {
       generateLog({ type: "error", system: "sticker" }, error);
-      await sock.sendMessage(chat.id, {
+      await Messages.send(chat.id, {
         text: "> _An error occurred while creating the sticker._",
       });
     }

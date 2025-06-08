@@ -1,34 +1,37 @@
 import { MessageCommands } from "../../../lib/interfaces";
-import { sock } from "../../../lib/socket";
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
+import { Messages } from "../../../lib/message-store";
 import sharp from "sharp";
-import { findSticker, downloadFromUrl } from "../../../lib/utils";
+import { findSticker, findMedia, downloadFromUrl } from "../../../lib/utils";
 import { getConfig } from "../../../lib/config";
 
 export default {
   name: "image",
   description:
-    "Converts a sticker to an image or fetches an image from a URL. Supports png, jpg, and webp formats.",
+    "Converts a sticker/image to a different image format, or fetches an image from a URL. Supports png, jpg, and webp.",
   aliases: ["toimg", "toimage", "img"],
   isAdminCommand: false,
-  usage: `image [format] (reply to sticker)\`\n\`${
+  usage: `${getConfig().prefix}image [format] (reply to sticker/image)\n${
     getConfig().prefix
   }image <URL> [format]`,
   async execute(message, args, chat) {
     let inputBuffer: Buffer | null = null;
     let outputFormat: string;
-    // Regex to validate if the argument is a URL
+    let sourceName: string | null = null;
+
     const urlRegex = /^(https?:\/\/[^\s$.?#].[^\s]*)$/i;
     const urlProvided = args[0] && urlRegex.test(args[0]);
     const supportedFormats = ["png", "jpg", "jpeg", "webp"];
 
     try {
       if (urlProvided) {
-        // SCENARIO 1: A URL is provided
+        // SCENARIO 1: URL is provided
         const imageUrl = args[0];
+        // The format is the argument after the URL, or default to 'png'
         outputFormat = args[1]?.toLowerCase() || "png";
+        sourceName = "Image from URL";
 
-        await sock.sendMessage(chat.id, {
+        await Messages.send(chat.id, {
           text: `> _Downloading image from URL..._ 🌐`,
         });
 
@@ -36,38 +39,53 @@ export default {
           inputBuffer = await downloadFromUrl(imageUrl);
         } catch (urlError) {
           console.error("URL download error:", urlError);
-          return await sock.sendMessage(
+          return await Messages.send(
             chat.id,
             {
-              text: "> _Failed to download image from the provided URL. Please check the link and try again._",
+              text: "> _Failed to download from the provided URL. Please check the link._",
             },
             { quoted: message }
           );
         }
       } else {
-        // SCENARIO 2: No URL, look for a replied-to sticker
+        // SCENARIO 2: No URL, look for replied-to media (image or sticker)
+        // findMedia is perfect for checking for a replied-to image
+        const imageMessage = await findMedia(message);
         const stickerMessage = await findSticker(message);
 
-        if (!stickerMessage) {
-          return await sock.sendMessage(
+        // Prioritize the replied-to image first
+        if (imageMessage) {
+          sourceName = "Image";
+          inputBuffer = (await downloadMediaMessage(
+            imageMessage,
+            "buffer",
+            {}
+          )) as Buffer;
+        } else if (stickerMessage) {
+          sourceName = "Sticker";
+          inputBuffer = (await downloadMediaMessage(
+            stickerMessage,
+            "buffer",
+            {}
+          )) as Buffer;
+        }
+
+        if (!sourceName) {
+          // If neither an image nor a sticker was found
+          return await Messages.send(
             chat.id,
             {
-              text: `> _Please reply to a sticker or provide a valid image URL._`,
+              text: `> _Please reply to an image/sticker or provide a valid image URL to convert._\n\n*Usage:*\n${this.usage}`,
             },
             { quoted: message }
           );
         }
 
+        // The format is the first argument, or default to 'png'
         outputFormat = args[0]?.toLowerCase() || "png";
-        await sock.sendMessage(chat.id, {
-          text: "> _Converting sticker to image..._ 🎨",
+        await Messages.send(chat.id, {
+          text: `> _Found ${sourceName}. Converting to image..._ 🎨`,
         });
-
-        inputBuffer = (await downloadMediaMessage(
-          stickerMessage,
-          "buffer",
-          {}
-        )) as Buffer;
       }
 
       // If, after all checks, we have no buffer, something went wrong.
@@ -77,30 +95,25 @@ export default {
 
       // Validate the requested output format
       if (!supportedFormats.includes(outputFormat)) {
-        return await sock.sendMessage(
+        await Messages.send(
           chat.id,
           {
             text: `> _Unsupported format: *${outputFormat}*._\n> _Defaulting to PNG._`,
           },
           { quoted: message }
         );
+        outputFormat = "png"; // Correct the format to png
       }
 
       // Process the image using Sharp
-      let sharpInstance = sharp(inputBuffer);
+      const imageBuffer = await sharp(inputBuffer)
+        .toFormat(outputFormat as keyof sharp.FormatEnum, { quality: 90 }) // Use a more dynamic approach
+        .toBuffer();
 
-      if (outputFormat === "png") {
-        sharpInstance.png();
-      } else if (outputFormat === "jpg" || outputFormat === "jpeg") {
-        sharpInstance.jpeg();
-      } else if (outputFormat === "webp") {
-        sharpInstance.webp();
-      }
-
-      const imageBuffer = await sharpInstance.toBuffer();
-
-      // Send the final image
-      await sock.sendMessage(
+      // --- PENGIRIMAN GAMBAR (Menerapkan Solusi Terbaik) ---
+      // Selalu kirim sebagai 'image'. Ini memberikan preview untuk semua format (termasuk WEBP statis).
+      // Ini memberikan pengalaman pengguna yang jauh lebih baik daripada mengirim WEBP sebagai dokumen.
+      await Messages.send(
         chat.id,
         {
           image: imageBuffer,
@@ -110,10 +123,10 @@ export default {
       );
     } catch (error) {
       console.error("Image command error:", error);
-      await sock.sendMessage(
+      await Messages.send(
         chat.id,
         {
-          text: "> _An unexpected error occurred while processing the image._",
+          text: "> _An error occurred while processing the image. It might be a corrupted file or an unsupported format (e.g., animated webp)._",
         },
         { quoted: message }
       );

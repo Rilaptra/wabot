@@ -42,7 +42,9 @@ export default async function messageUpsert({
   if (!body) return;
 
   const { prefix, admins } = getConfig();
-  const usedPrefix = prefix.find((p) => body.startsWith(p));
+  const usedPrefix = prefix.find((p) =>
+    new RegExp(`^\\${p}\\s?\\w+`).test(body)
+  );
 
   // Jika pesan tidak diawali dengan prefix, abaikan
   if (!usedPrefix) return;

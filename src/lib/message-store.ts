@@ -1,12 +1,15 @@
 import { promises as fs } from "fs";
 import path from "path";
-import { proto } from "@whiskeysockets/baileys";
+import {
+  proto,
+  AnyMessageContent,
+  MiscMessageGenerationOptions,
+} from "@whiskeysockets/baileys";
 import { generateLog } from "./utils";
 import { sock } from "./socket";
 
 /**
  * Interface for the minimal message structure to be saved in JSON.
- * This keeps the file size small by only storing essential data.
  */
 interface MinimalMessage {
   key: proto.IMessageKey;
@@ -15,27 +18,31 @@ interface MinimalMessage {
 }
 
 /**
- * A static class to store recent messages, with persistence to a local JSON file.
- * It ensures a single, globally accessible message store (Singleton).
- * Use its methods directly, e.g., `Messages.get(id)`.
+ * Interface for a task in the send queue.
+ */
+interface SendTask {
+  jid: string;
+  content: AnyMessageContent;
+  options?: MiscMessageGenerationOptions;
+  resolve: (msg: proto.WebMessageInfo | undefined) => void;
+  reject: (err: any) => void;
+}
+
+/**
+ * A static class to store recent messages, with persistence and a smart sending queue.
  */
 export class Messages {
-  // Static properties belong to the class itself.
   private static store = new Map<string, proto.IWebMessageInfo>();
   private static limit: number = 200;
   private static dbPath = path.join(process.cwd(), "messages.json");
   private static saveTimeout: NodeJS.Timeout | null = null;
+  private static pendingDeletes = new Map<string, NodeJS.Timeout>();
 
-  /**
-   * The constructor is private to prevent creating instances with `new Messages()`.
-   */
+  private static sendQueue: SendTask[] = [];
+  private static isQueueProcessing = false;
+
   private constructor() {}
 
-  /**
-   * Serializes a full message object to our minimal structure for saving.
-   * @param msg The full message object from Baileys.
-   * @returns A minimal message object.
-   */
   private static toMinimalMessage(msg: proto.IWebMessageInfo): MinimalMessage {
     return {
       key: msg.key,
@@ -44,17 +51,8 @@ export class Messages {
     };
   }
 
-  /**
-   * Saves the current message store to `messages.json`.
-   * This function is debounced to prevent excessive disk writes during message floods.
-   */
   private static saveStore() {
-    // Clear any existing timeout to reset the timer.
-    if (this.saveTimeout) {
-      clearTimeout(this.saveTimeout);
-    }
-
-    // Set a new timeout to save the store after 1 second of inactivity.
+    if (this.saveTimeout) clearTimeout(this.saveTimeout);
     this.saveTimeout = setTimeout(async () => {
       try {
         const messagesToSave = Array.from(this.store.values()).map(
@@ -64,8 +62,6 @@ export class Messages {
           this.dbPath,
           JSON.stringify(messagesToSave, null, 2)
         );
-        // We can disable this log to reduce console spam on frequent saves.
-        // generateLog({ type: 'info', system: 'MessageStore' }, `Message store saved to ${this.dbPath}`);
       } catch (error) {
         generateLog(
           { type: "error", system: "MessageStore" },
@@ -73,21 +69,14 @@ export class Messages {
           error
         );
       }
-    }, 1000); // Debounce time: 1000ms
+    }, 1000);
   }
 
-  /**
-   * Loads the message store from `messages.json` on startup.
-   */
   private static async loadStore() {
     try {
-      // Attempt to read the file.
       const data = await fs.readFile(this.dbPath, "utf-8");
       const messages = JSON.parse(data) as MinimalMessage[];
-
-      // To respect the limit, we only load the most recent messages from the file.
       const recentMessages = messages.slice(-this.limit);
-
       for (const msg of recentMessages) {
         if (msg.key.id) {
           this.store.set(msg.key.id, msg as proto.IWebMessageInfo);
@@ -101,7 +90,7 @@ export class Messages {
       if (error.code === "ENOENT") {
         generateLog(
           { type: "info", system: "MessageStore" },
-          "messages.json not found. Starting with an empty store."
+          "messages.json not found. Starting fresh."
         );
       } else {
         generateLog(
@@ -113,89 +102,181 @@ export class Messages {
     }
   }
 
-  /**
-   * Adds a new message to the store and triggers a debounced save.
-   * @param message The message object to add.
-   */
+  public static scheduleDelete(id: string) {
+    if (this.pendingDeletes.has(id)) {
+      clearTimeout(this.pendingDeletes.get(id)!);
+    }
+
+    generateLog(
+      { type: "warn", system: "MessageStore" },
+      `Message ${id} scheduled for deletion in 10s.`
+    );
+
+    const timer = setTimeout(() => {
+      this.store.delete(id);
+      this.pendingDeletes.delete(id);
+      generateLog(
+        { type: "info", system: "MessageStore" },
+        `Message ${id} permanently deleted from store.`
+      );
+      this.saveStore();
+    }, 10000);
+
+    this.pendingDeletes.set(id, timer);
+  }
+
   public static add(message: proto.IWebMessageInfo): void {
     const id = message.key.id;
     if (!id || !message.message) {
       return;
     }
 
+    if (this.pendingDeletes.has(id)) {
+      clearTimeout(this.pendingDeletes.get(id)!);
+      this.pendingDeletes.delete(id);
+      generateLog(
+        { type: "info", system: "MessageStore" },
+        `Deletion for message ${id} cancelled as it was re-added.`
+      );
+    }
+
     if (this.store.size >= this.limit) {
       const oldestKey = this.store.keys().next().value;
-      if (oldestKey) {
-        this.store.delete(oldestKey);
-      }
+      if (oldestKey) this.store.delete(oldestKey);
     }
     this.store.set(id, message);
-
-    // Trigger a save operation every time a message is added.
     this.saveStore();
   }
 
-  /**
-   * [1] Make the get method async as it might perform file I/O.
-   * Retrieves a message by its ID, first from the in-memory store,
-   * then falling back to the JSON file on disk.
-   * @param id The ID of the message to retrieve.
-   */
   public static async get(
     id: string
   ): Promise<proto.IWebMessageInfo | undefined> {
-    // First, try the fast in-memory store
-    const messageFromStore = this.store.get(id);
-    if (messageFromStore) {
-      return messageFromStore;
+    let foundMessage = this.store.get(id);
+
+    if (!foundMessage) {
+      try {
+        const data = await fs.readFile(this.dbPath, "utf-8");
+        const messages: MinimalMessage[] = JSON.parse(data);
+        foundMessage = messages.find((msg) => msg.key.id === id) as
+          | proto.IWebMessageInfo
+          | undefined;
+
+        if (foundMessage) {
+          this.add(foundMessage);
+          generateLog(
+            { type: "info", system: "MessageStore" },
+            `Fetched message ${id} from disk.`
+          );
+        }
+      } catch (error: any) {
+        if (error.code !== "ENOENT") {
+          generateLog(
+            { type: "error", system: "MessageStore" },
+            `Error reading store for get(${id}):`,
+            error
+          );
+        }
+      }
     }
 
-    // [2] If not in memory, try searching the JSON file as a fallback.
-    // This is slower but allows access to a larger history.
-    try {
-      const data = await fs.readFile(this.dbPath, "utf-8");
-      const messages: MinimalMessage[] = JSON.parse(data);
-      const foundMessage = messages.find((msg) => msg.key.id === id);
+    if (foundMessage && this.pendingDeletes.has(id)) {
+      generateLog(
+        { type: "info", system: "MessageStore" },
+        `Access to message ${id} reset its deletion timer.`
+      );
+      this.scheduleDelete(id);
+    }
 
-      if (foundMessage) {
-        // [3] OPTIONAL: If found on disk, add it to the in-memory store for faster access next time.
-        this.add(foundMessage as proto.IWebMessageInfo);
-        generateLog(
-          { type: "info", system: "MessageStore" },
-          `Fetched message ${id} from disk.`
+    return foundMessage;
+  }
+
+  // --- [2] NEW SENDING LOGIC ---
+
+  /**
+   * Processes the message queue one by one, with anti-spam delays.
+   */
+  private static async processQueue() {
+    if (this.isQueueProcessing) return;
+    this.isQueueProcessing = true;
+    generateLog(
+      { type: "info", system: "MessageQueue" },
+      `Starting queue processing...`
+    );
+
+    while (this.sendQueue.length > 0) {
+      const task = this.sendQueue.shift()!;
+
+      try {
+        // If the queue is still flooded, apply a random delay.
+        if (this.sendQueue.length >= 100) {
+          const randomDelay = Math.floor(Math.random() * (300 - 100 + 1)) + 100; // Delay between 100ms and 300ms
+          generateLog(
+            { type: "warn", system: "MessageQueue" },
+            `Queue is large (${this.sendQueue.length} items). Delaying for ${randomDelay}ms.`
+          );
+          await new Promise((res) => setTimeout(res, randomDelay));
+        }
+
+        const sentMsg = await sock.sendMessage(
+          task.jid,
+          task.content,
+          task.options
         );
-        return foundMessage as proto.IWebMessageInfo;
-      }
-    } catch (error: any) {
-      // Ignore ENOENT (file not found) errors, but log others.
-      if (error.code !== "ENOENT") {
+        task.resolve(sentMsg);
+      } catch (error) {
         generateLog(
-          { type: "error", system: "MessageStore" },
-          `Error reading store from disk for get(${id}):`,
+          { type: "error", system: "MessageQueue" },
+          `Failed to send message to ${task.jid}:`,
           error
         );
+        task.reject(error);
       }
     }
 
-    // If not found anywhere, return undefined.
-    return undefined;
+    this.isQueueProcessing = false;
+    generateLog(
+      { type: "info", system: "MessageQueue" },
+      `Queue processing finished.`
+    );
   }
 
   /**
-   * Binds the store to the socket, loads initial data, and sets up listeners.
+   * Enqueues a message to be sent. Use this instead of sock.sendMessage.
+   * @returns A Promise that resolves with the message info once it's sent.
    */
+  public static send(
+    jid: string,
+    content: AnyMessageContent,
+    options?: MiscMessageGenerationOptions
+  ): Promise<proto.WebMessageInfo | undefined> {
+    return new Promise((resolve, reject) => {
+      if (!sock) {
+        return reject(
+          new Error(
+            "MessageStore is not bound to a socket yet. Cannot send message."
+          )
+        );
+      }
+
+      // Add the sending task to the queue.
+      this.sendQueue.push({ jid, content, options, resolve, reject });
+
+      // If the queue processor isn't running, start it.
+      if (!this.isQueueProcessing) {
+        this.processQueue();
+      }
+    });
+  }
+
   public static async bind(limit: number = 200): Promise<void> {
     this.limit = limit;
-
-    // Load the existing store from disk before binding events.
     await this.loadStore();
 
     generateLog(
       { type: "info", system: "MessageStore" },
-      `Message store bound with a limit of ${this.limit} messages.`
+      `Store bound with limit: ${this.limit}.`
     );
 
-    // Listeners for new and historical messages
     sock.ev.on("messages.upsert", ({ messages }) =>
       messages.forEach((msg) => this.add(msg))
     );
@@ -206,10 +287,17 @@ export class Messages {
       );
       messages.forEach((msg) => this.add(msg));
     });
+    sock.ev.on("messages.delete", (deleteInfo) => {
+      if ("keys" in deleteInfo) {
+        for (const key of deleteInfo.keys) {
+          if (key.id) this.scheduleDelete(key.id);
+        }
+      }
+    });
 
     generateLog(
       { type: "success", system: "MessageStore" },
-      "Successfully bound to the socket. Ready to cache and persist messages."
+      "Socket bound. Ready to handle sends and deletions gracefully."
     );
   }
 }

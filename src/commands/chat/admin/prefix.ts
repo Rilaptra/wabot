@@ -1,6 +1,6 @@
 import { MessageCommands } from "../../../lib/interfaces";
-import { sock } from "../../../lib/socket";
 import { getConfig, saveConfig } from "../../../lib/config";
+import { Messages } from "../../../lib/message-store";
 
 export default {
   name: "prefix",
@@ -14,7 +14,7 @@ export default {
     const config = getConfig();
 
     if (args.length === 0) {
-      await sock.sendMessage(chat.id, {
+      await Messages.send(chat.id, {
         text: `> _Prefix saat ini adalah: *${config.prefix.join(
           ", "
         )}*_\n> _Gunakan: ${config.prefix[0]}prefix <new_prefix>_`,
@@ -24,7 +24,7 @@ export default {
 
     const newPrefix = args[0];
     if (newPrefix.length > 2) {
-      await sock.sendMessage(chat.id, {
+      await Messages.send(chat.id, {
         text: `> _*Prefix tidak boleh lebih dari 2 karakter.*_`,
       });
       return;
@@ -34,11 +34,11 @@ export default {
 
     try {
       await saveConfig();
-      await sock.sendMessage(chat.id, {
+      await Messages.send(chat.id, {
         text: `> _*Prefix berhasil diubah menjadi: ${newPrefix}*_`,
       });
     } catch (error) {
-      await sock.sendMessage(chat.id, {
+      await Messages.send(chat.id, {
         text: `> _*Gagal menyimpan prefix baru.*_`,
       });
     }

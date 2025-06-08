@@ -1,6 +1,6 @@
 import { delay } from "@whiskeysockets/baileys";
 import { MessageCommands } from "../../../lib/interfaces";
-import { sock } from "../../../lib/socket";
+import { Messages } from "../../../lib/message-store";
 
 export default {
   name: "ping",
@@ -10,13 +10,13 @@ export default {
   async execute(message, args, chat, messages) {
     // Menghitung waktu respon
     const startTime = Date.now();
-    const msg = await sock.sendMessage(chat.id, { text: "> _loading.._" });
+    const msg = await Messages.send(chat.id, { text: "> _loading.._" });
     const endTime = Date.now();
-    const responseTime = (endTime - startTime) / 1000;
+    const responseTime = endTime - startTime;
     await delay(1000);
     // Mengirim pesan dengan waktu respon
-    await sock.sendMessage(chat.id, {
-      text: `> _pong! (${responseTime}s)_`,
+    await Messages.send(chat.id, {
+      text: `> _pong! \`${responseTime}ms\`_`,
       edit: msg?.key!,
     });
   },

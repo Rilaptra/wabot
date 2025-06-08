@@ -1,9 +1,9 @@
 import { Boom } from "@hapi/boom";
 import { BaileysEventMap, DisconnectReason } from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
-import { generateLog } from "../lib/utils";
+import { generateLog, progressBar } from "../lib/utils";
 import { connectToWhatsApp, sock } from "../lib/socket";
-import { rmSync } from "fs";
+import { rmSync, writeFileSync } from "fs";
 
 export default async function connectionUpdate({
   connection,
@@ -25,6 +25,17 @@ export default async function connectionUpdate({
       !sock.user &&
       !sock.authState.creds.registered
     ) {
+      generateLog(
+        { type: "info", eventName: "connection.update" },
+        "New session detected. clearing messages data..."
+      );
+      progressBar(0, 1, Date.now(), { title: "Clearing messages data..." });
+      writeFileSync("./messages.json", "[]");
+      progressBar(1, 1, Date.now(), { title: "Clearing messages data..." });
+      generateLog(
+        { type: "info", eventName: "connection.update" },
+        "Messages data cleared."
+      );
       try {
         const phoneNumber = process.env.PHONE_NUMBER;
         generateLog(
@@ -86,8 +97,19 @@ export default async function connectionUpdate({
     } else {
       generateLog(
         { type: "error", eventName: "connection.update" },
-        "Connection closed. You are logged out and will not be reconnected."
+        "Connection closed. You are logged out and will not be reconnected.",
+        "Clearing credentials and messages..."
       );
+      generateLog(
+        { type: "warn", eventName: "connection.update" },
+        "Clearing credentials and messages..."
+      );
+      progressBar(0, 2, Date.now(), { title: "Clearing credentials..." });
+      rmSync("./baileys_auth_session", { recursive: true });
+      progressBar(1, 2, Date.now(), { title: "Clearing messages..." });
+      writeFileSync("./messages.json", "[]");
+      progressBar(2, 2, Date.now(), { title: "Clearing messages..." });
+      generateLog({ type: "success", eventName: "connection.update" }, "Done.");
     }
   }
 
