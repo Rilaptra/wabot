@@ -59,7 +59,7 @@ export default {
 
       if (!command) {
         return Messages.send(chat.id, {
-          text: `> _*Command tidak ditemukan: ${commandName}*_`,
+          text: `*Command tidak ditemukan: ${commandName}*`,
         });
       }
 

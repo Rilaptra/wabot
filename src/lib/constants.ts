@@ -28,5 +28,3 @@ export const baileysEvents: BaileysEventMapKeys[] = [
   "labels.edit",
   "labels.association",
 ];
-
-export const MESSAGE_QUEUE = [];

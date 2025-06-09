@@ -43,6 +43,9 @@ try {
     console.log("Struktur file tidak berubah. Membuat prompt.md...");
     const prompt = existingPrompt;
     const files = [
+      prompt.lib["server.ts"],
+      prompt.lib["interfaces.ts"],
+      prompt.lib["types.ts"],
     ];
 
     let template = "";

@@ -10,6 +10,8 @@ import { sock } from "../lib/socket";
 import { generateLog } from "../lib/utils";
 import { config } from "../lib/config";
 import { Chat } from "../lib/interfaces";
+import * as dotenv from "dotenv";
+dotenv.config();
 
 export default async function messageUpsert({
   messages,
@@ -28,7 +30,7 @@ export default async function messageUpsert({
 
   if (chat.isStatus) return;
 
-  const sender = m.key.participant || m.key.remoteJid!;
+  const sender = m.key.fromMe ? process.env.PHONE_NUMBER! : m.key.remoteJid!;
 
   const content = extractMessageContent(m.message);
   if (!content) return;
@@ -50,6 +52,8 @@ export default async function messageUpsert({
   if (!usedPrefix) return;
 
   // Parsing command dan argumen
+  await sock.presenceSubscribe(chat.id);
+  await sock.sendPresenceUpdate("composing", chat.id);
   const args = body.slice(usedPrefix.length).trim().split(/ +/);
   const commandName = args.shift()?.toLowerCase();
   if (!commandName) return;
@@ -103,6 +107,7 @@ export default async function messageUpsert({
       },
       `[${command.name}] executed by ${senderId} in ${chat.id}`
     );
+    await sock.sendPresenceUpdate("paused", chat.id);
   } catch (error) {
     generateLog(
       {

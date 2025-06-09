@@ -12,6 +12,7 @@ import { baileysEvents } from "./constants";
 import { MessageCommands } from "./interfaces";
 import { BaileysSocket } from "../socket";
 import { Messages } from "./message-store";
+import { loadConfig } from "./config";
 
 let sock: BaileysSocket = {} as BaileysSocket;
 // --- PERUBAHAN UTAMA DI SINI ---
@@ -44,6 +45,7 @@ export async function connectToWhatsApp(): Promise<BaileysSocket> {
 
   loadCommands();
   loadEvents();
+  loadConfig();
 
   return sock;
 }

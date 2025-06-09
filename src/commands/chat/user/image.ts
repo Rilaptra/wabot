@@ -30,7 +30,7 @@ export default {
         sourceName = "Image from URL";
 
         await Messages.send(chat.id, {
-          text: `> _Downloading image from URL..._ 🌐`,
+          text: `Downloading image from URL... 🌐`,
         });
 
         try {
@@ -40,8 +40,9 @@ export default {
           return await Messages.send(
             chat.id,
             {
-              text: "> _Failed to download from the provided URL. Please check the link._",
+              text: "Failed to download from the provided URL. Please check the link.",
             },
+            true,
             { quoted: message }
           );
         }
@@ -73,8 +74,9 @@ export default {
           return await Messages.send(
             chat.id,
             {
-              text: `> _Please reply to an image/sticker or provide a valid image URL to convert._\n\n*Usage:*\n${this.usage}`,
+              text: `Please reply to an image/sticker or provide a valid image URL to convert.\n\n*Usage:*\n${this.usage}`,
             },
+            true,
             { quoted: message }
           );
         }
@@ -82,7 +84,7 @@ export default {
         // The format is the first argument, or default to 'png'
         outputFormat = args[0]?.toLowerCase() || "png";
         await Messages.send(chat.id, {
-          text: `> _Found ${sourceName}. Converting to image..._ 🎨`,
+          text: `Found ${sourceName}. Converting to image... 🎨`,
         });
       }
 
@@ -96,8 +98,9 @@ export default {
         await Messages.send(
           chat.id,
           {
-            text: `> _Unsupported format: *${outputFormat}*._\n> _Defaulting to PNG._`,
+            text: `Unsupported format: *${outputFormat}*._\n> _Defaulting to PNG.`,
           },
+          true,
           { quoted: message }
         );
         outputFormat = "png"; // Correct the format to png
@@ -115,8 +118,9 @@ export default {
         chat.id,
         {
           image: imageBuffer,
-          caption: `> _Here's the image in *${outputFormat.toUpperCase()}* format!_ ✅`,
+          caption: `Here's the image in *${outputFormat.toUpperCase()}* format! ✅`,
         },
+        true,
         { quoted: message }
       );
     } catch (error) {
@@ -124,8 +128,9 @@ export default {
       await Messages.send(
         chat.id,
         {
-          text: "> _An error occurred while processing the image. It might be a corrupted file or an unsupported format (e.g., animated webp)._",
+          text: "An error occurred while processing the image. It might be a corrupted file or an unsupported format (e.g., animated webp).",
         },
+        true,
         { quoted: message }
       );
     }

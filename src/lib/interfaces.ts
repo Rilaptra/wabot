@@ -60,3 +60,20 @@ export interface Quote {
   quote: string;
   author: string;
 }
+
+/**
+ * Interface untuk "remote control" stream.
+ */
+export interface Streamer {
+  /**
+   * Mengirim data ke client melalui stream.
+   * @param eventName - Nama event kustom (e.g., 'qr', 'status', 'error').
+   * @param data - Data yang akan dikirim, bisa berupa objek atau string.
+   */
+  send: (eventName: string, data: object | string) => void;
+  /**
+   * Menutup koneksi stream.
+   * @param message - Pesan terakhir sebelum stream ditutup (opsional).
+   */
+  close: (message?: string) => void;
+}

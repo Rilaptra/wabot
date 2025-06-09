@@ -13,9 +13,9 @@ export default {
   async execute(message, args, chat) {
     if (args.length === 0) {
       await Messages.send(chat.id, {
-        text: `> _Prefix saat ini adalah: *${config.prefix.join(
+        text: `Prefix saat ini adalah: \`*${config.prefix.join(
           ", "
-        )}*_\n> _Gunakan: ${config.prefix[0]}prefix <new_prefix>_`,
+        )}\`\nGunakan: ${config.prefix[0]}prefix <new_prefix>`,
       });
       return;
     }
@@ -23,21 +23,20 @@ export default {
     const newPrefix = args[0];
     if (newPrefix.length > 2) {
       await Messages.send(chat.id, {
-        text: `> _*Prefix tidak boleh lebih dari 2 karakter.*_`,
+        text: `Prefix tidak boleh lebih dari 2 karakter.*`,
       });
       return;
     }
 
-    config.prefix = [newPrefix];
-
+    config.prefix.push(newPrefix);
     try {
       await saveConfig();
       await Messages.send(chat.id, {
-        text: `> _*Prefix berhasil diubah menjadi: ${newPrefix}*_`,
+        text: `Prefix berhasil diubah menjadi: ${newPrefix}*`,
       });
     } catch (error) {
       await Messages.send(chat.id, {
-        text: `> _*Gagal menyimpan prefix baru.*_`,
+        text: `Gagal menyimpan prefix baru.*`,
       });
     }
   },

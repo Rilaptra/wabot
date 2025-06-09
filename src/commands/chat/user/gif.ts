@@ -35,7 +35,7 @@ export default {
     try {
       if (urlProvided) {
         await Messages.send(chat.id, {
-          text: "> _Downloading from URL..._ 🌐",
+          text: "Downloading from URL... 🌐",
         });
         try {
           inputBuffer = await downloadFromUrl(args[0]);
@@ -45,8 +45,9 @@ export default {
           return await Messages.send(
             chat.id,
             {
-              text: "> _Failed to download from the provided URL. Please check the link._",
+              text: "Failed to download from the provided URL. Please check the link.",
             },
+            true,
             { quoted: message }
           );
         }
@@ -71,7 +72,8 @@ export default {
           } else if (stickerMessage) {
             return await Messages.send(
               chat.id,
-              { text: "> _The replied sticker is not animated._" },
+              { text: "The replied sticker is not animated." },
+              true,
               { quoted: message }
             );
           }
@@ -82,14 +84,15 @@ export default {
         return await Messages.send(
           chat.id,
           {
-            text: `> _Please reply to a video/animated sticker or provide a valid video URL._\n\n*Usage:*\n${this.usage}`,
+            text: `Please reply to a video/animated sticker or provide a valid video URL.\n\n*Usage:*\n${this.usage}`,
           },
+          true,
           { quoted: message }
         );
       }
 
       await Messages.send(chat.id, {
-        text: `> _Found ${sourceName}. Converting to GIF, please wait..._ 🎬`,
+        text: `Found ${sourceName}. Converting to GIF, please wait... 🎬`,
       });
 
       // Gunakan fungsi convertToGif yang sudah ada di utils.ts
@@ -101,23 +104,25 @@ export default {
           video: gifBuffer,
           gifPlayback: true,
           mimetype: "video/mp4",
-          caption: "> _Here's your GIF!_ ✅",
+          caption: "Here's your GIF! ✅",
         },
+        true,
         { quoted: message }
       );
     } catch (error) {
       console.error("GIF command error:", error);
       let errorMessage =
-        "> _An error occurred during the conversion process. The media might be corrupted._";
+        "An error occurred during the conversion process. The media might be corrupted.";
       if (error instanceof Error && error.message.includes("ffmpeg")) {
         errorMessage =
-          "> _An error occurred. Please make sure **ffmpeg** is installed correctly on your system._";
+          "An error occurred. Please make sure **ffmpeg** is installed correctly on your system.";
       }
       await Messages.send(
         chat.id,
         {
           text: errorMessage,
         },
+        true,
         { quoted: message }
       );
     }

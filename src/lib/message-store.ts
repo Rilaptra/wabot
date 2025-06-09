@@ -36,7 +36,7 @@ export class Messages {
   private static limit: number = 200;
   private static dbPath = path.join(process.cwd(), "messages.json");
   private static saveTimeout: NodeJS.Timeout | null = null;
-  private static pendingDeletes = new Map<string, NodeJS.Timeout>();
+  public static pendingDeletes = new Map<string, NodeJS.Timeout>();
 
   private static sendQueue: SendTask[] = [];
   private static isQueueProcessing = false;
@@ -247,6 +247,7 @@ export class Messages {
   public static send(
     jid: string,
     content: AnyMessageContent,
+    isSystemMsg = true,
     options?: MiscMessageGenerationOptions
   ): Promise<proto.WebMessageInfo | undefined> {
     return new Promise((resolve, reject) => {
@@ -259,7 +260,20 @@ export class Messages {
       }
 
       // Add the sending task to the queue.
-      this.sendQueue.push({ jid, content, options, resolve, reject });
+      this.sendQueue.push({
+        jid,
+        content,
+        // "text" in content
+        //   ? typeof content.text === "object"
+        //     ? { text: `\`\`\`${JSON.stringify(content.text, null, 2)}\`\`\`` }
+        //     : isSystemMsg
+        //     ? { text: `> _*${content.text}*_` }
+        //     : content
+        //   : content,
+        options,
+        resolve,
+        reject,
+      });
 
       // If the queue processor isn't running, start it.
       if (!this.isQueueProcessing) {

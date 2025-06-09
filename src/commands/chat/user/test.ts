@@ -1,28 +1,15 @@
+import { delay } from "@whiskeysockets/baileys";
 import { MessageCommands } from "../../../lib/interfaces";
 import { Messages } from "../../../lib/message-store";
-import { getQuotedMessage } from "../../../lib/utils";
+import { sock } from "../../../lib/socket";
 
 export default {
   name: "test",
   description: "Test command.",
   usage: "test",
   async execute(message, args, chat) {
-    const quotedMessage = await getQuotedMessage(message);
-    if (!quotedMessage?.key.id)
-      return await Messages.send(chat.id, { text: "No message found." });
-
-    const fetchedMessage = (await Messages.get(quotedMessage.key.id))?.message;
-    if (!fetchedMessage)
-      return await Messages.send(chat.id, { text: "Message not found." });
-
-    await Messages.send(chat.id, {
-      text:
-        fetchedMessage.conversation ||
-        fetchedMessage.extendedTextMessage?.text ||
-        fetchedMessage.imageMessage?.caption ||
-        fetchedMessage.videoMessage?.caption ||
-        "No text found.",
-    });
-    console.log(fetchedMessage);
+    Messages.send(chat.id, { text: "test" });
+    delay(1000);
+    await sock.presenceSubscribe(chat.id);
   },
 } as MessageCommands;
