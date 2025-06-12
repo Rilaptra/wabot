@@ -1,3 +1,5 @@
+// src/lib/server.ts (Versi Perbaikan Final)
+
 import express, { Express, Request, Response, NextFunction } from "express";
 import http from "http";
 import helmet from "helmet";
@@ -8,6 +10,7 @@ import { config } from "./config";
 import { BaileysSocket } from "../socket";
 import { generateLog } from "./utils";
 import chalk from "chalk";
+import pageRouter from "./page-router"; // <-- 1. IMPORT ROUTER HALAMAN
 
 export class Server {
   public readonly app: Express;
@@ -19,17 +22,15 @@ export class Server {
   constructor(botState?: BotState) {
     this.app = express();
     this.httpServer = http.createServer(this.app);
-    Server.botState = botState || { connection: "close" }; // Default state
-
+    Server.botState = botState || { connection: "close" };
     this.initializeMiddlewares();
   }
 
   private initializeMiddlewares(): void {
-    this.app.use(helmet()); // Middleware keamanan dasar
+    this.app.use(helmet());
     this.app.use(express.json());
     this.app.use(express.urlencoded({ extended: true }));
 
-    // Middleware custom untuk menyisipkan instance bot ke setiap request
     this.app.use((req: Request, res: Response, next: NextFunction) => {
       req.bot = Server.botInstance;
       next();
@@ -38,9 +39,13 @@ export class Server {
 
   public async start(): Promise<void> {
     generateLog({ type: "info", system: "Server" }, "Memulai server...");
-    await registerApiRoutes(this.app);
 
-    // Endpoint khusus untuk status server dan bot
+    // --- URUTAN REGISTRASI ROUTE YANG BENAR ---
+
+    // 2. Daftarkan folder 'public' untuk file statis (CSS, JS, gambar)
+    this.app.use("/public", express.static("public"));
+
+    // 3. Daftarkan rute untuk status
     this.app.get("/status", (req, res) => {
       JsonResponse(res, 200, {
         success: true,
@@ -48,7 +53,13 @@ export class Server {
       });
     });
 
-    // Middleware untuk menangani route yang tidak ditemukan (404)
+    // 4. Daftarkan rute halaman React kita
+    this.app.use("/", pageRouter);
+
+    // 5. Daftarkan rute API
+    await registerApiRoutes(this.app);
+
+    // 6. Handler 404 (Not Found) HARUS MENJADI YANG TERAKHIR
     this.app.use((req, res, next) => {
       JsonResponse(res, 404, {
         success: false,
@@ -56,7 +67,7 @@ export class Server {
       });
     });
 
-    const port = config.port || 3000;
+    const port = process.env.PORT || config.port || 3000;
     this.httpServer.listen(port, () => {
       Server.isReady = true;
       generateLog(
@@ -70,7 +81,7 @@ export class Server {
     });
   }
 
-  // Method untuk mengupdate state bot dari luar class
+  // ... sisa method di class Server tidak perlu diubah
   public updateBotState(newState: Partial<BotState>): void {
     Server.botState = { ...Server.botState, ...newState };
     generateLog(
@@ -81,7 +92,6 @@ export class Server {
     );
   }
 
-  // Fungsi getter untuk mendapatkan status terkini
   public static getStatus() {
     return {
       serverReady: Server.isReady,
@@ -89,7 +99,6 @@ export class Server {
     };
   }
 
-  // Method untuk graceful shutdown
   public stop(): Promise<void> {
     return new Promise((resolve, reject) => {
       if (this.httpServer.listening) {

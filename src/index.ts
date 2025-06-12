@@ -1,3 +1,6 @@
+require("@babel/register")({
+  extensions: [".js", ".jsx", ".ts", ".tsx"],
+});
 import { connectToWhatsApp, sock } from "./lib/socket";
 import { Server } from "./lib/server";
 import { generateLog, progressBar } from "./lib/utils";

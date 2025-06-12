@@ -53,6 +53,7 @@ export default {
         pack: packName,
         author: authorName,
         type: StickerTypes.FULL,
+
         quality: 50,
       });
 
@@ -63,6 +64,7 @@ export default {
         {
           sticker: stickerBuffer,
         },
+        true,
         { quoted: message }
       );
     } catch (error) {
