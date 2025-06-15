@@ -10,7 +10,6 @@ export default {
   description:
     "Converts a sticker/image to a different image format, or fetches an image from a URL. Supports png, jpg, and webp.",
   aliases: ["toimg", "toimage", "img"],
-  category: ["chat", "group"],
   isAdminCommand: false,
   usage: `${config.prefix}image [format] (reply to sticker/image)\n${config.prefix}image <URL> [format]`,
   async execute(message, args, chat) {
@@ -109,7 +108,7 @@ export default {
 
       // Process the image using Sharp
       const imageBuffer = await sharp(inputBuffer)
-        .toFormat(outputFormat as keyof sharp.FormatEnum, { quality: 100 }) // Use a more dynamic approach
+        .toFormat(outputFormat as keyof sharp.FormatEnum, { quality: 90 }) // Use a more dynamic approach
         .toBuffer();
 
       // --- PENGIRIMAN GAMBAR (Menerapkan Solusi Terbaik) ---
@@ -118,9 +117,7 @@ export default {
       await Messages.send(
         chat.id,
         {
-          document: imageBuffer,
-          mimetype: `image/${outputFormat}`,
-          fileName: `image.${outputFormat}`,
+          image: imageBuffer,
           caption: `Here's the image in *${outputFormat.toUpperCase()}* format! ✅`,
         },
         true,

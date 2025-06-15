@@ -54,7 +54,6 @@ export default {
         pack: packName,
         author: authorName,
         type: StickerTypes.FULL,
-
         quality: 50,
       });
 
