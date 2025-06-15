@@ -52,7 +52,7 @@ export async function connectToWhatsApp(): Promise<BaileysSocket> {
 function loadCommands() {
   const counter = { group: 0, chat: 0, total: 0 };
   // Path sekarang dinamis berdasarkan lingkungan (dev/prod)
-  const commandsBasePath = path.join(process.cwd(), rootDir, "commands");
+  const commandsBasePath = path.join(process.cwd(), rootDir, "BE/commands");
 
   try {
     const commandCategories = readdirSync(commandsBasePath, {
@@ -108,7 +108,7 @@ function loadCommands() {
 }
 
 function loadEvents() {
-  const eventsPath = path.join(process.cwd(), rootDir, "events");
+  const eventsPath = path.join(process.cwd(), rootDir, "BE/events");
   const eventFiles = readdirSync(eventsPath).filter((file) =>
     file.endsWith(fileExtension)
   );
