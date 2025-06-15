@@ -1,5 +1,5 @@
 import makeWASocket, { WASocket } from "@whiskeysockets/baileys";
-import { MessageCommands } from "./lib/interfaces";
+import { MessageCommands } from "./lib/types";
 
 export type BaileysSocket = WASocket & {
   saveCreds: () => Promise<void>;

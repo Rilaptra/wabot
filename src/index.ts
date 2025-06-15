@@ -1,6 +1,6 @@
-import { connectToWhatsApp, sock } from "./lib/socket";
-import { Server } from "./lib/server";
-import { generateLog, progressBar } from "./lib/utils";
+import { connectToWhatsApp, sock } from "./BE/core/bot";
+import { Server } from "./BE/core/server";
+import { generateLog, progressBar } from "./BE/utils/logger";
 import chalk from "chalk";
 
 const timestamp = Date.now();
