@@ -1,5 +1,3 @@
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
 import { proto, S_WHATSAPP_NET } from "@whiskeysockets/baileys";
 import axios from "axios";
 import * as dotenv from "dotenv";
@@ -405,8 +403,4 @@ export async function getRandomQuote(): Promise<Quote> {
       );
     }
   }
-}
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
 }

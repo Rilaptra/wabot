@@ -2,6 +2,7 @@
 
 import esbuild from "esbuild";
 import fastGlob from "fast-glob";
+import tsconfigPaths from "";
 
 // Cek apakah mode production untuk proses minifikasi
 const isProduction = process.env.NODE_ENV === "production";
@@ -28,6 +29,7 @@ async function buildClientFiles() {
       bundle: true,
       minify: isProduction,
       sourcemap: !isProduction,
+      plugins: [tsconfigPaths({ tsconfig: "./tsconfig.json" })],
       outdir: "public/build",
       format: "esm",
       splitting: true,
