@@ -22,6 +22,7 @@ export default {
   description:
     "Converts a video, animated sticker, or a video URL into an animated GIF.",
   aliases: ["togif"],
+  category: ["chat", "group"],
   isAdminCommand: false,
   usage: ".gif (reply to video/animated sticker)\n.gif <video URL>",
   async execute(message, args, chat) {

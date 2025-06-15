@@ -54,7 +54,8 @@ export async function registerApiRoutes(app: Express): Promise<void> {
   }
 
   for (const file of routeFiles) {
-    const url = pathToUrl(file);
+    const baseRoute = pathToUrl(file);
+    const url = `/api${baseRoute === "/" ? "" : baseRoute}`;
     try {
       const module: RouteModule = require(file);
 
