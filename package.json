@@ -5,7 +5,7 @@
   "license": "ISC",
   "author": "Erzy.sh",
   "main": "dist/src/index.js",
-  "type": "commonjs",
+  "type": "module",
   "scripts": {
     "start": "tsc && node dist/src/index.js",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
@@ -24,6 +24,7 @@
     "open": "^10.1.2",
     "pino": "^9.7.0",
     "qrcode": "^1.5.4",
+    "tsconfig-paths": "^4.2.0",
     "wa-sticker-formatter": "^4.4.4"
   },
   "devDependencies": {

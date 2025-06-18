@@ -1,9 +1,9 @@
 import { MessageCommands } from "../../../../lib/types";
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
-import { Messages } from "../../../services/message-store";
+import { Messages } from "../../../services/message-store.js";
 import sharp from "sharp";
-import { findSticker, findMedia, downloadFromUrl } from "../../../utils/whatsapp-helpers";
-import { config } from "../../../core/config";
+import { findSticker, findMedia, downloadFromUrl } from "../../../utils/whatsapp-helpers.js";
+import { config } from "../../../core/config.js";
 
 export default {
   name: "image",

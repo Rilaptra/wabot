@@ -1,5 +1,5 @@
 import { BaileysEventMap } from "@whiskeysockets/baileys";
-import { generateLog, progressBar } from "../utils/logger";
+import { generateLog, progressBar } from "../utils/logger.js";
 
 const syncState = {
   startTime: 0,

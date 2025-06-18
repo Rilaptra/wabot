@@ -1,6 +1,6 @@
 import { MessageCommands } from "../../../../lib/types";
-import { config, saveConfig } from "../../../core/config";
-import { Messages } from "../../../services/message-store";
+import { config, saveConfig } from "../../../core/config.js";
+import { Messages } from "../../../services/message-store.js";
 
 export default {
   name: "prefix",

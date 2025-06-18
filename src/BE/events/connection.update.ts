@@ -2,9 +2,9 @@ import { Boom } from "@hapi/boom";
 import { BaileysEventMap, DisconnectReason } from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
 import { rmSync, writeFileSync } from "fs";
-import { Server } from "../core/server";
-import { sock, connectToWhatsApp } from "../core/bot";
-import { generateLog, progressBar } from "../utils/logger";
+import { Server } from "../core/server.js";
+import { sock, connectToWhatsApp } from "../core/bot.js";
+import { generateLog, progressBar } from "../utils/logger.js";
 
 export default async function connectionUpdate({
   connection,

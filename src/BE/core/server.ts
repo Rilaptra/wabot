@@ -2,10 +2,10 @@ import express, { Express, Request, Response, NextFunction } from "express";
 import http from "http";
 import helmet from "helmet";
 import { BotState, BaileysSocket } from "../../lib/types";
-import { registerApiRoutes } from "./api-handler";
-import { JsonResponse } from "../../lib/api-helpers";
-import { config } from "./config";
-import { generateLog } from "../utils/logger";
+import { registerApiRoutes } from "./routes.js";
+import { JsonResponse } from "../../lib/api-helpers.js";
+import { config } from "./config.js";
+import { generateLog } from "../utils/logger.js";
 import chalk from "chalk";
 
 export class Server {

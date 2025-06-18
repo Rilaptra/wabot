@@ -1,7 +1,7 @@
 import { ConnectionState } from "@whiskeysockets/baileys";
-import { sock, connectToWhatsApp } from "../../../../BE/core/bot";
-import { Server } from "../../../../BE/core/server";
-import { StreamResponse, JsonResponse } from "../../../../lib/api-helpers";
+import { sock, connectToWhatsApp } from "../../../../BE/core/bot.js";
+import { Server } from "../../../../BE/core/server.js";
+import { StreamResponse, JsonResponse } from "../../../../lib/api-helpers.js";
 import { ApiHandler } from "../../../../lib/types";
 
 export const GET: ApiHandler = async (req, res, context) => {

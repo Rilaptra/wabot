@@ -1,7 +1,7 @@
 import { MessageCommands } from "../../../../lib/types";
-import { sock } from "../../../core/bot";
-import { config } from "../../../core/config";
-import { Messages } from "../../../services/message-store";
+import { sock } from "../../../core/bot.js";
+import { config } from "../../../core/config.js";
+import { Messages } from "../../../services/message-store.js";
 
 export default {
   name: "help",

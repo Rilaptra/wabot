@@ -1,6 +1,6 @@
 import { MessageCommands } from "../../../../lib/types";
-import { Messages } from "../../../services/message-store";
-import { getRandomQuote } from "../../../services/quotable";
+import { Messages } from "../../../services/message-store.js";
+import { getRandomQuote } from "../../../services/quotable.js";
 
 export default {
   name: "quote",

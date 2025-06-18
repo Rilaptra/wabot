@@ -1,6 +1,6 @@
-import { connectToWhatsApp, sock } from "./BE/core/bot";
-import { Server } from "./BE/core/server";
-import { generateLog, progressBar } from "./BE/utils/logger";
+import { connectToWhatsApp, sock } from "./BE/core/bot.js";
+import { Server } from "./BE/core/server.js";
+import { generateLog, progressBar } from "./BE/utils/logger.js";
 import chalk from "chalk";
 
 const timestamp = Date.now();
@@ -53,3 +53,5 @@ main().catch((err) => {
   );
   process.exit(1);
 });
+
+// from "\.((?!.*\/types).*?)";

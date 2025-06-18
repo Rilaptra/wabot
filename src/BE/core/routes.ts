@@ -1,11 +1,15 @@
 import { Express, Request, Response } from "express";
-import { glob } from "fast-glob";
+import glob from "fast-glob";
 import path from "path";
 import { RouteModule } from "../../lib/types";
-import { JsonResponse } from "../../lib/api-helpers";
-import { generateLog } from "../utils/logger";
+import { JsonResponse } from "../../lib/api-helpers.js";
+import { generateLog } from "../utils/logger.js";
+import { fileURLToPath, pathToFileURL } from "url";
 
-const isDevelopment = __filename.endsWith(".ts");
+const currentFilePath = fileURLToPath(import.meta.url);
+const isDevelopment =
+  currentFilePath.includes(path.join("src", "BE")) &&
+  !currentFilePath.includes("dist");
 /**
  * Mengubah path file menjadi URL endpoint untuk Express.
  * Contoh: 'src/api/bot/[slug]/route.ts' -> '/bot/:slug'
@@ -13,7 +17,7 @@ const isDevelopment = __filename.endsWith(".ts");
  * @returns URL endpoint yang sesuai.
  */
 function pathToUrl(filePath: string): string {
-  const rootDir = isDevelopment ? "src/api" : "dist/src/api"; // Menyesuaikan root directory
+  const rootDir = isDevelopment ? "src/FE/api" : "dist/src/FE/api"; // Menyesuaikan root directory
   const apiDir = path.resolve(process.cwd(), rootDir);
   const relativePath = path.relative(apiDir, filePath);
 
@@ -40,7 +44,7 @@ export async function registerApiRoutes(app: Express): Promise<void> {
   const searchPath = path
     .resolve(
       process.cwd(),
-      isDevelopment ? "src/api/**/route.ts" : "dist/src/api/**/route.js"
+      isDevelopment ? "src/FE/api/**/route.ts" : "dist/src/FE/api/**/route.js"
     )
     .replace(/\\/g, "/");
   const routeFiles = await glob(searchPath);
@@ -56,7 +60,7 @@ export async function registerApiRoutes(app: Express): Promise<void> {
   for (const file of routeFiles) {
     const url = pathToUrl(file);
     try {
-      const module: RouteModule = require(file);
+      const module: RouteModule = await import(pathToFileURL(file).href);
 
       Object.keys(module).forEach((method) => {
         const handler = module[method.toUpperCase() as keyof RouteModule];

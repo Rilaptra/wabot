@@ -1,12 +1,12 @@
 import { MessageCommands } from "../../../../lib/types";
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
-import { Messages } from "../../../services/message-store";
+import { Messages } from "../../../services/message-store.js";
 import {
   downloadFromUrl,
   findMedia,
   findSticker,
-} from "../../../utils/whatsapp-helpers";
-import { convertToGif } from "../../../services/ffmpeg";
+} from "../../../utils/whatsapp-helpers.js";
+import { convertToGif } from "../../../services/ffmpeg.js";
 // Import spawn jika belum ada (diperlukan oleh convertToGif)
 // import { spawn } from "child_process";
 // wa-sticker-formatter tidak lagi diperlukan di sini

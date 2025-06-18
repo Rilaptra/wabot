@@ -6,10 +6,10 @@ import {
   isJidStatusBroadcast,
   isJidUser,
 } from "@whiskeysockets/baileys";
-import { generateLog } from "../utils/logger";
-import { config } from "../core/config";
+import { generateLog } from "../utils/logger.js";
+import { config } from "../core/config.js";
 import { Chat } from "../../lib/types";
-import { sock } from "../core/bot";
+import { sock } from "../core/bot.js";
 import * as dotenv from "dotenv";
 dotenv.config();
 

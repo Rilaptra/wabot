@@ -1,7 +1,7 @@
 import axios from "axios";
 import * as dotenv from "dotenv";
 import { DiscordEmbed } from "../../lib/types"; // Assuming interfaces.ts will be merged into src/lib/types/index.ts
-import { generateLog } from "../utils/logger"; // New path for generateLog
+import { generateLog } from "../utils/logger.js"; // New path for generateLog
 
 dotenv.config();
 

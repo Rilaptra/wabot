@@ -1,22 +1,26 @@
-import makeWASocket, {
+import {
+  makeWASocket,
   useMultiFileAuthState,
   makeCacheableSignalKeyStore,
   BaileysEventMap,
 } from "@whiskeysockets/baileys";
-
 import P from "pino";
 import { readdirSync } from "fs";
-import path from "path";
-import { generateLog } from "../utils/logger";
-import { baileysEvents } from "./constants";
+import path from "path"; // Added dirname import
+import { fileURLToPath, pathToFileURL } from "url"; // Added fileURLToPath import
+import { generateLog } from "../utils/logger.js";
+import { baileysEvents } from "./constants.js";
 import { MessageCommands, BaileysSocket } from "../../lib/types";
-import { Messages } from "../services/message-store";
-import { loadConfig } from "./config";
+import { Messages } from "../services/message-store.js";
+import { loadConfig } from "./config.js";
 
 let sock: BaileysSocket = {} as BaileysSocket;
 // --- PERUBAHAN UTAMA DI SINI ---
 // Mendeteksi apakah kita sedang menjalankan file .ts (development) atau .js (production)
-const isDevelopment = __filename.endsWith(".ts");
+const currentFilePath = fileURLToPath(import.meta.url);
+const isDevelopment =
+  currentFilePath.includes(path.join("src", "BE")) &&
+  !currentFilePath.includes("dist");
 const rootDir = isDevelopment ? "src" : "dist/src"; // Menyesuaikan root directory
 const fileExtension = isDevelopment ? ".ts" : ".js"; // Menyesuaikan ekstensi file
 
@@ -42,14 +46,14 @@ export async function connectToWhatsApp(): Promise<BaileysSocket> {
   sock.saveCreds = saveCreds;
   sock.commands = new Map<string, MessageCommands>();
 
-  loadCommands();
-  loadEvents();
+  await loadCommands();
+  await loadEvents();
   loadConfig();
 
   return sock;
 }
 
-function loadCommands() {
+async function loadCommands() {
   const counter = { group: 0, chat: 0, total: 0 };
   // Path sekarang dinamis berdasarkan lingkungan (dev/prod)
   const commandsBasePath = path.join(process.cwd(), rootDir, "BE/commands");
@@ -76,7 +80,9 @@ function loadCommands() {
 
         for (const file of commandFiles) {
           const commandPath = path.join(rolePath, file);
-          const command: MessageCommands = require(commandPath).default;
+          const command: MessageCommands = (await import(
+            pathToFileURL(commandPath).href
+          )).default;
 
           command.category = command.category || [category as "group" | "chat"];
           command.isAdminCommand = command.isAdminCommand || role === "admin";
@@ -107,7 +113,7 @@ function loadCommands() {
   }
 }
 
-function loadEvents() {
+async function loadEvents() {
   const eventsPath = path.join(process.cwd(), rootDir, "BE/events");
   const eventFiles = readdirSync(eventsPath).filter((file) =>
     file.endsWith(fileExtension)
@@ -127,7 +133,9 @@ function loadEvents() {
         );
         continue;
       }
-      const eventHandler = require(path.join(eventsPath, file)).default;
+      const eventHandler = (await import(
+        pathToFileURL(path.join(eventsPath, file)).href
+      )).default;
       sock.ev.on(eventName, eventHandler);
       loadedCount++;
     } catch (error) {

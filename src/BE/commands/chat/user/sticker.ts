@@ -1,9 +1,9 @@
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import Sticker, { StickerTypes } from "wa-sticker-formatter";
 import { MessageCommands } from "../../../../lib/types";
-import { findMedia, downloadFromUrl } from "../../../utils/whatsapp-helpers";
-import { generateLog } from "../../../utils/logger";
-import { Messages } from "../../../services/message-store";
+import { findMedia, downloadFromUrl } from "../../../utils/whatsapp-helpers.js";
+import { generateLog } from "../../../utils/logger.js";
+import { Messages } from "../../../services/message-store.js";
 
 export default {
   name: "sticker",

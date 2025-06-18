@@ -1,6 +1,6 @@
 import { delay } from "@whiskeysockets/baileys";
-import { sock } from "../../../core/bot";
-import { Messages } from "../../../services/message-store";
+import { sock } from "../../../core/bot.js";
+import { Messages } from "../../../services/message-store.js";
 import { MessageCommands } from "../../../../lib/types";
 
 export default {

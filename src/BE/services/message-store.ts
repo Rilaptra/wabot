@@ -5,8 +5,8 @@ import {
   AnyMessageContent,
   MiscMessageGenerationOptions,
 } from "@whiskeysockets/baileys";
-import { generateLog } from "../utils/logger";
-import { sock } from "../core/bot";
+import { generateLog } from "../utils/logger.js";
+import { sock } from "../core/bot.js";
 
 /**
  * Interface for the minimal message structure to be saved in JSON.

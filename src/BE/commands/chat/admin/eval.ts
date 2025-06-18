@@ -1,6 +1,6 @@
 import axios from "axios";
 import { MessageCommands } from "../../../../lib/types";
-import { Messages } from "../../../services/message-store";
+import { Messages } from "../../../services/message-store.js";
 
 // jirr tiba tiba udah ada
 export default {

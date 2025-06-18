@@ -1,6 +1,6 @@
 import { promises as fs } from "fs";
 import path from "path";
-import { generateLog } from "../utils/logger";
+import { generateLog } from "../utils/logger.js";
 
 // Path menuju file konfigurasi
 const configPath = path.join(process.cwd(), "config.json");

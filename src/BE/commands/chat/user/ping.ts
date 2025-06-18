@@ -1,6 +1,6 @@
 import { delay } from "@whiskeysockets/baileys";
 import { MessageCommands } from "../../../../lib/types";
-import { Messages } from "../../../services/message-store";
+import { Messages } from "../../../services/message-store.js";
 
 export default {
   name: "ping",
