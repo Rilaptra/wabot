@@ -1,7 +1,6 @@
 import type { MessageCommands } from "../../../../lib/types";
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import { Messages } from "../../../services/message-store";
-import sharp from "sharp";
 import {
   findSticker,
   findMedia,
@@ -9,10 +8,14 @@ import {
 } from "../../../utils/whatsapp-helpers";
 import { config } from "../../../core/config";
 
+type OutputFormat = "png" | "jpg" | "jpeg" | "webp";
+const SUPPORTED_FORMATS: readonly OutputFormat[] = ["png", "jpg", "jpeg", "webp"];
+const MAX_IMAGE_PIXELS = 4096 * 4096;
+
 export default {
   name: "image",
   description:
-    "Converts a sticker/image to a different image format, or fetches an image from a URL. Supports png, jpg, and webp.",
+    "Converts a sticker/image to a different image format using Bun.Image, or fetches an image from a URL. Supports png, jpg, and webp.",
   aliases: ["toimg", "toimage", "img"],
   isAdminCommand: false,
   usage: `${config.prefix[0]}image [format] (reply to sticker/image)\n${config.prefix[0]}image <URL> [format]`,
@@ -23,7 +26,6 @@ export default {
 
     const urlRegex = /^(https?:\/\/[^\s$.?#].[^\s]*)$/i;
     const urlProvided = args[0] && urlRegex.test(args[0]);
-    const supportedFormats = ["png", "jpg", "jpeg", "webp"];
 
     try {
       if (urlProvided) {
@@ -91,7 +93,7 @@ export default {
         throw new Error("Could not retrieve input media.");
       }
 
-      if (!supportedFormats.includes(outputFormat)) {
+      if (!SUPPORTED_FORMATS.includes(outputFormat as OutputFormat)) {
         await Messages.send(
           chat.id,
           {
@@ -103,9 +105,16 @@ export default {
         outputFormat = "png";
       }
 
-      const imageBuffer = await sharp(inputBuffer)
-        .toFormat(outputFormat as keyof sharp.FormatEnum, { quality: 90 })
-        .toBuffer();
+      const pipeline = new Bun.Image(inputBuffer, {
+        maxPixels: MAX_IMAGE_PIXELS,
+      });
+
+      const imageBuffer =
+        outputFormat === "jpg" || outputFormat === "jpeg"
+          ? await pipeline.jpeg({ quality: 90 }).buffer()
+          : outputFormat === "webp"
+          ? await pipeline.webp({ quality: 90 }).buffer()
+          : await pipeline.png().buffer();
 
       await Messages.send(
         chat.id,

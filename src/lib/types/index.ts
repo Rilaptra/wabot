@@ -1,7 +1,6 @@
 import type { Request, Response } from "express";
-import type { ConnectionState } from "@whiskeysockets/baileys";
-import { ChalkInstance } from "chalk";
-import { proto, WASocket } from "@whiskeysockets/baileys"; // Added from interfaces.ts
+import type { ConnectionState, WAMessage, WASocket } from "@whiskeysockets/baileys";
+import type { ChalkInstance } from "chalk";
 
 export type BaileysSocket = WASocket & {
   saveCreds: () => Promise<void>;
@@ -22,7 +21,6 @@ export type CallableWithSingleStringArg = {
     : never;
 }[keyof ChalkInstance];
 
-// Tipe untuk state koneksi bot yang akan kita track
 export interface BotState extends ConnectionState {
   connection: "open" | "close" | "connecting";
   lastDisconnect?: {
@@ -32,20 +30,17 @@ export interface BotState extends ConnectionState {
   qr?: string;
 }
 
-// Konteks yang akan di-pass ke setiap handler API
 export interface ApiContext {
   params: Record<string, string>;
   query: Record<string, any>;
 }
 
-// Tipe untuk fungsi handler di setiap file route.ts
 export type ApiHandler = (
   req: Request,
   res: Response,
   context: ApiContext
 ) => Promise<void | Response<any, Record<string, any>>> | void;
 
-// Tipe untuk modul route yang diekspor dari file route.ts
 export interface RouteModule {
   GET?: ApiHandler;
   POST?: ApiHandler;
@@ -54,7 +49,6 @@ export interface RouteModule {
   PATCH?: ApiHandler;
 }
 
-// Tipe untuk payload response JSON standar kita
 export interface JsonResponsePayload {
   success: boolean;
   data?: any;
@@ -62,13 +56,12 @@ export interface JsonResponsePayload {
   error?: any;
 }
 
-// From interfaces.ts
 export interface DiscordEmbed {
   title?: string;
   description?: string;
   url?: string;
-  timestamp?: string; // ISO 8601 timestamp string
-  color?: number; // Decimal color code (e.g., 0xRRGGBB)
+  timestamp?: string;
+  color?: number;
   footer?: {
     text: string;
     icon_url?: string;
@@ -107,10 +100,10 @@ export interface MessageCommands {
   category?: ["group" | "chat", ("group" | "chat")?];
   aliases?: string[];
   execute: (
-    message: proto.IWebMessageInfo,
+    message: WAMessage,
     args: string[],
     chat: Chat,
-    messages: proto.IWebMessageInfo[]
+    messages: WAMessage[]
   ) => Promise<void>;
 }
 
@@ -124,19 +117,7 @@ export interface Quote {
   author: string;
 }
 
-/**
- * Interface untuk "remote control" stream.
- */
 export interface Streamer {
-  /**
-   * Mengirim data ke client melalui stream.
-   * @param eventName - Nama event kustom (e.g., 'qr', 'status', 'error').
-   * @param data - Data yang akan dikirim, bisa berupa objek atau string.
-   */
   send: (eventName: string, data: object | string) => void;
-  /**
-   * Menutup koneksi stream.
-   * @param message - Pesan terakhir sebelum stream ditutup (opsional).
-   */
   close: (message?: string) => void;
 }

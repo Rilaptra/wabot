@@ -1,4 +1,4 @@
-import { type proto, S_WHATSAPP_NET } from "@whiskeysockets/baileys";
+import { type WAMessage, type proto, S_WHATSAPP_NET } from "@whiskeysockets/baileys";
 
 export function isValidNumber(number: string): boolean {
   // Indonesian E.164 format (628 + 8 to 11 digits)
@@ -17,10 +17,8 @@ export function getJidFromNumber(number: string): string | undefined {
  * Mengambil konten pesan yang di-quote (dibalas) dari sebuah pesan.
  */
 export async function getQuotedMessage(
-  message: proto.IWebMessageInfo
-): Promise<
-  (proto.IWebMessageInfo & { currentMessage?: proto.IWebMessageInfo }) | null
-> {
+  message: WAMessage
+): Promise<(WAMessage & { currentMessage?: WAMessage }) | null> {
   if (!message.message) return null;
   const messageContent = Object.values(message.message).find(
     (content) =>
@@ -47,15 +45,13 @@ export async function getQuotedMessage(
     },
     message: quotedMessageContent,
     currentMessage: message,
-  } as proto.IWebMessageInfo & { currentMessage?: proto.IWebMessageInfo };
+  } as WAMessage & { currentMessage?: WAMessage };
 }
 
 /**
  * Mencari media (gambar/video) di pesan saat ini atau di pesan yang di-quote.
  */
-export async function findMedia(
-  message: proto.IWebMessageInfo
-): Promise<proto.IWebMessageInfo | null> {
+export async function findMedia(message: WAMessage): Promise<WAMessage | null> {
   if (message.message?.imageMessage || message.message?.videoMessage) {
     return message;
   }
@@ -70,7 +66,7 @@ export async function findMedia(
           remoteJid: message.key.remoteJid!,
         },
         message: quoted,
-      } as proto.IWebMessageInfo;
+      } as WAMessage;
     }
   }
   return null;
@@ -92,10 +88,8 @@ export async function downloadFromUrl(url: string): Promise<Buffer> {
 /**
  * Mencari stiker di pesan saat ini atau di pesan yang di-quote.
  */
-export async function findSticker(
-  message: proto.IWebMessageInfo
-): Promise<proto.IWebMessageInfo | null> {
-  const check = (msg: proto.IWebMessageInfo) => {
+export async function findSticker(message: WAMessage): Promise<WAMessage | null> {
+  const check = (msg: WAMessage) => {
     if (msg.message?.stickerMessage) return msg;
     return null;
   };
@@ -106,7 +100,7 @@ export async function findSticker(
   if (message.message?.extendedTextMessage?.contextInfo?.quotedMessage) {
     const quoted =
       message.message.extendedTextMessage.contextInfo.quotedMessage;
-    const fullQuotedMessage: proto.IWebMessageInfo = {
+    const fullQuotedMessage: WAMessage = {
       key: {
         ...message.message.extendedTextMessage.contextInfo,
         remoteJid: message.key.remoteJid!,
