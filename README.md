@@ -68,6 +68,7 @@ Prefix default: `.`, `!`, `/` (bisa diubah lewat `config.json`, tab **Config** d
 | `.tovid` | `gif`, `togif`, `tomp4`, `video` | Ubah stiker animasi/video/URL ke MP4 atau GIF | `.tovid`, `.togif`, `.tovid --mute` |
 | `.steal` | `wm`, `take`, `exif` | Ganti Pack & Author stiker secara instan | `.steal Pack Ku \| Erzy` |
 | `.toaudio` | `mp3`, `vn`, `ptt`, `tomp3` | Ekstrak audio MP3 atau Voice Note dari video | `.toaudio`, `.toaudio --vn` |
+| `.mix` | `merge`, `dub`, `soundmix`, `addaudio` | Gabungkan gambar/video/stiker + audio custom ke MP4 atau Native Sound Sticker | `.mix`, `.mix sticker`, `.mix crop` |
 | `.qr` | `qrcode`, `makeqr` | Buat gambar QR Code dari teks/URL | `.qr https://github.com/Rilaptra/wabot` |
 
 > **Native Sound Sticker (`.s sound`)**: Menggunakan format native WhatsApp `audioStickerMessage` (`stickerMessage` WebP animasi + `audioMessage` OGG Opus tertanam di dalam 1 stiker bersuara).

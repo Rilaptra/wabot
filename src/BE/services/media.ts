@@ -338,3 +338,140 @@ export async function extractAudio(
     return Buffer.from(await Bun.file(outPath).arrayBuffer());
   });
 }
+
+/**
+ * Merges a static image or video with a custom audio buffer into a playable WhatsApp MP4.
+ */
+export async function mixVisualWithAudio(
+  visualBuffer: Buffer,
+  audioBuffer: Buffer,
+  options: {
+    visualType: "image" | "video";
+    crop?: boolean;
+    maxSeconds?: number;
+  }
+): Promise<Buffer> {
+  const id = crypto.randomUUID().slice(0, 10);
+  const visExt = options.visualType === "image" ? "png" : "mp4";
+  const visPath = path.join(os.tmpdir(), `wabot-mix-v-${id}.${visExt}`);
+  const audPath = path.join(os.tmpdir(), `wabot-mix-a-${id}.bin`);
+  const outPath = path.join(os.tmpdir(), `wabot-mix-o-${id}.mp4`);
+
+  const preparedVisual =
+    options.visualType === "image"
+      ? await new Bun.Image(visualBuffer, { maxPixels: MAX_IMAGE_PIXELS }).png().buffer()
+      : visualBuffer;
+
+  await Promise.all([
+    Bun.write(visPath, preparedVisual),
+    Bun.write(audPath, audioBuffer),
+  ]);
+
+  const maxSeconds = options.maxSeconds ?? 60;
+  const vf = options.crop
+    ? "scale=720:720:force_original_aspect_ratio=increase:flags=lanczos,crop=720:720"
+    : "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+
+  try {
+    const args =
+      options.visualType === "image"
+        ? [
+            "-loop",
+            "1",
+            "-i",
+            visPath,
+            "-i",
+            audPath,
+            "-t",
+            String(maxSeconds),
+            "-vf",
+            vf,
+            "-c:v",
+            "libx264",
+            "-tune",
+            "stillimage",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            outPath,
+          ]
+        : [
+            "-i",
+            visPath,
+            "-i",
+            audPath,
+            "-t",
+            String(maxSeconds),
+            "-vf",
+            vf,
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            outPath,
+          ];
+
+    await runFfmpeg(args);
+    return Buffer.from(await Bun.file(outPath).arrayBuffer());
+  } finally {
+    rmSync(visPath, { force: true });
+    rmSync(audPath, { force: true });
+    rmSync(outPath, { force: true });
+  }
+}
+
+/**
+ * Merges an image or video with a custom audio buffer into a Native WhatsApp Sound Sticker bundle.
+ */
+export async function mixToSoundSticker(
+  visualBuffer: Buffer,
+  audioBuffer: Buffer,
+  options: {
+    visualType: "image" | "video";
+    pack?: string;
+    author?: string;
+    crop?: boolean;
+    maxSeconds?: number;
+  }
+): Promise<{ sticker: Buffer; audio: Buffer; seconds: number }> {
+  const maxSeconds = options.maxSeconds ?? 7;
+  const [sticker, audio, seconds] = await Promise.all([
+    options.visualType === "video"
+      ? videoToAnimatedSticker(visualBuffer, {
+          pack: options.pack,
+          author: options.author,
+          crop: options.crop,
+          maxSeconds,
+        })
+      : imageToSticker(visualBuffer, {
+          pack: options.pack,
+          author: options.author,
+          crop: options.crop,
+        }),
+    extractAudio(audioBuffer, { asVoiceNote: true, maxSeconds }),
+    getMediaDurationSeconds(audioBuffer, maxSeconds),
+  ]);
+
+  return { sticker, audio, seconds };
+}

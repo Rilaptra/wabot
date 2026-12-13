@@ -157,3 +157,25 @@ export async function downloadStickerAudio(
   };
   return (await downloadMediaMessage(audioWrapper, "buffer", {})) as Buffer;
 }
+
+/**
+ * Mencari pesan audio / voice note di pesan saat ini atau di pesan yang di-quote.
+ */
+export async function findAudio(message: WAMessage): Promise<WAMessage | null> {
+  if (message.message?.audioMessage) {
+    return message;
+  }
+
+  const ctx = message.message?.extendedTextMessage?.contextInfo;
+  if (ctx?.quotedMessage?.audioMessage) {
+    return {
+      key: {
+        ...ctx,
+        remoteJid: message.key.remoteJid!,
+      },
+      message: ctx.quotedMessage,
+    } as WAMessage;
+  }
+
+  return null;
+}

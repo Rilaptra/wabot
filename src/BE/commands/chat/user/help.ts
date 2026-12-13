@@ -15,7 +15,7 @@ export default {
     const commands = sock.commands;
 
     if (args.length === 0) {
-      const mediaNames = new Set(["sticker", "toimg", "tovid", "steal", "toaudio", "qr"]);
+      const mediaNames = new Set(["sticker", "toimg", "tovid", "steal", "toaudio", "mix", "qr"]);
       const groups: Record<string, string[]> = {
         "🎨 Media & Stiker": [],
         "🧰 Utilitas & Grup": [],
