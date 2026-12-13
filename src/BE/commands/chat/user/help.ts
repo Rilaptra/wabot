@@ -144,12 +144,32 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
     summary: "Inspeksi struktur JSON mentah dari pesan yang di-reply (untuk debugging Baileys).",
     examples: ["{p}inspect (reply pesan apapun)"],
   },
+  cluster: {
+    summary: "Pantau & kontrol multi-device failover Wabot ↔ Erzysh Ghost Hub.",
+    options: [
+      { flag: "status", desc: "Lihat device leader aktif, epoch, standby, auth keys, dan antrean outbox." },
+      { flag: "flush", desc: "Paksa unggah sesi auth_state terenkripsi terbaru ke Erzysh Hub." },
+      { flag: "pull", desc: "Tarik ulang konfigurasi bot (prefix, admin, stiker) terbaru dari web Erzysh." },
+      { flag: "handoff", desc: "Flush sesi & pindahkan hoster Wabot ke device standby secara halus." },
+    ],
+    examples: ["{p}cluster", "{p}cluster flush", "{p}cluster pull", "{p}cluster handoff"],
+    notes: ["Semua pengaturan juga bisa dikontrol lewat web di https://erzysh.vercel.app/wabot."],
+  },
+  erzysh: {
+    summary: "Lihat jadwal kuliah hari ini & daftar tugas aktif dari Erzysh langsung di WhatsApp.",
+    options: [
+      { flag: "overview", desc: "Ringkasan jadwal hari ini + tugas mendesak (default)." },
+      { flag: "jadwal", desc: "Fokus menampilkan jadwal kuliah hari ini." },
+      { flag: "tugas", desc: "Fokus menampilkan daftar tugas & deadline aktif." },
+    ],
+    examples: ["{p}erzysh", "{p}jadwal", "{p}tugas"],
+  },
   help: {
     summary: "Menampilkan daftar seluruh command atau panduan detail lengkap suatu command.",
     options: [
       { flag: "[nama_command]", desc: "Nama atau alias command untuk melihat opsi, flag, & contoh." },
     ],
-    examples: ["{p}help", "{p}help sticker", "{p}help mix"],
+    examples: ["{p}help", "{p}help sticker", "{p}help mix", "{p}help cluster"],
   },
 };
 
@@ -166,7 +186,9 @@ export default {
 
     if (args.length === 0) {
       const mediaNames = new Set(["sticker", "toimg", "tovid", "steal", "toaudio", "mix", "qr"]);
+      const erzyshNames = new Set(["cluster", "erzysh"]);
       const groups: Record<string, MessageCommands[]> = {
+        "🌐 Integrasi Erzysh": [],
         "🎨 Media & Stiker": [],
         "🧰 Utilitas & Grup": [],
         "🔑 Admin Only": [],
@@ -177,7 +199,9 @@ export default {
         if (seen.has(cmd.name)) continue;
         seen.add(cmd.name);
 
-        if (cmd.isAdminCommand) {
+        if (erzyshNames.has(cmd.name)) {
+          groups["🌐 Integrasi Erzysh"].push(cmd);
+        } else if (cmd.isAdminCommand) {
           groups["🔑 Admin Only"].push(cmd);
         } else if (mediaNames.has(cmd.name)) {
           groups["🎨 Media & Stiker"].push(cmd);
