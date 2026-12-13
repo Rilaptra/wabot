@@ -1,5 +1,5 @@
 import {
-  BaileysEventMap,
+  type BaileysEventMap,
   extractMessageContent,
   isJidBroadcast,
   isJidGroup,
@@ -8,29 +8,30 @@ import {
 } from "@whiskeysockets/baileys";
 import { generateLog } from "../utils/logger";
 import { config } from "../core/config";
-import { Chat } from "../../lib/types";
+import type { Chat } from "../../lib/types";
 import { sock } from "../core/bot";
-import * as dotenv from "dotenv";
-dotenv.config();
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 export default async function messageUpsert({
   messages,
 }: BaileysEventMap["messages.upsert"]) {
   const m = messages[0];
-  // if (!m || !m.message || m.key.fromMe) return;
+  if (!m || !m.message || !m.key.remoteJid) return;
 
-  // Ekstrak info penting dari pesan
   const chat: Chat = {
-    id: m.key.remoteJid!,
-    isGroup: isJidGroup(m.key.remoteJid!),
-    isUser: isJidUser(m.key.remoteJid!),
-    isBroadcast: isJidBroadcast(m.key.remoteJid!),
-    isStatus: isJidStatusBroadcast(m.key.remoteJid!),
+    id: m.key.remoteJid,
+    isGroup: isJidGroup(m.key.remoteJid),
+    isUser: isJidUser(m.key.remoteJid),
+    isBroadcast: isJidBroadcast(m.key.remoteJid),
+    isStatus: isJidStatusBroadcast(m.key.remoteJid),
   };
 
   if (chat.isStatus) return;
 
-  const sender = m.key.fromMe ? process.env.PHONE_NUMBER! : m.key.remoteJid!;
+  const sender = m.key.fromMe ? process.env.PHONE_NUMBER ?? "" : m.key.remoteJid;
 
   const content = extractMessageContent(m.message);
   if (!content) return;
@@ -45,13 +46,11 @@ export default async function messageUpsert({
 
   const { prefix, admins } = config;
   const usedPrefix = prefix.find((p) =>
-    new RegExp(`^\\${p}\\s?\\w+`).test(body)
+    new RegExp(`^${escapeRegex(p)}\\s?\\w+`).test(body)
   );
 
-  // Jika pesan tidak diawali dengan prefix, abaikan
   if (!usedPrefix) return;
 
-  // Parsing command dan argumen
   await sock.presenceSubscribe(chat.id);
   await sock.sendPresenceUpdate("composing", chat.id);
   const args = body.slice(usedPrefix.length).trim().split(/ +/);
@@ -60,14 +59,11 @@ export default async function messageUpsert({
 
   const command = sock.commands.get(commandName);
 
-  // Handler jika command tidak ditemukan
   if (!command) {
-    // Bisa ditambahkan feedback "Command not found" jika diinginkan
     await sock.sendMessage(chat.id, { text: `> _*Command not found!*_` });
     return;
   }
 
-  // --- VALIDASI ---
   // 1. Validasi Kategori (Group/Chat)
   if (
     command.category?.length === 1 &&
@@ -96,7 +92,7 @@ export default async function messageUpsert({
     });
   }
 
-  // --- EKSEKUSI COMMAND ---
+  // 3. Eksekusi Command
   try {
     await command.execute(m, args, chat, messages);
     generateLog(

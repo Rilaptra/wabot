@@ -1,26 +1,20 @@
-import { proto, S_WHATSAPP_NET } from "@whiskeysockets/baileys";
-import axios from "axios";
-import * as dotenv from "dotenv";
+import { type proto, S_WHATSAPP_NET } from "@whiskeysockets/baileys";
 
-dotenv.config();
-
-export function isValidNumber(number: string) {
-  // E.164 format
-  const regex = /^628[0-9]{9-11}$/;
+export function isValidNumber(number: string): boolean {
+  // Indonesian E.164 format (628 + 8 to 11 digits)
+  const regex = /^628[0-9]{8,11}$/;
   return regex.test(number);
 }
 
-export function getJidFromNumber(number: string) {
+export function getJidFromNumber(number: string): string | undefined {
   if (isValidNumber(number)) {
     return number + S_WHATSAPP_NET;
   }
+  return undefined;
 }
 
 /**
  * Mengambil konten pesan yang di-quote (dibalas) dari sebuah pesan.
- *
- * @param message Pesan utama yang mungkin membalas pesan lain.
- * @returns `proto.IWebMessageInfo` dari pesan yang di-quote, atau `null` jika tidak ada.
  */
 export async function getQuotedMessage(
   message: proto.IWebMessageInfo
@@ -33,24 +27,23 @@ export async function getQuotedMessage(
       !!content && typeof content === "object" && "contextInfo" in content
   );
 
-  const contextInfo = (messageContent as any)?.contextInfo as
-    | proto.IContextInfo
-    | undefined;
+  const contextInfo = (messageContent as { contextInfo?: proto.IContextInfo })
+    ?.contextInfo;
 
   const quotedMessageContent = contextInfo?.quotedMessage;
 
-  if (!quotedMessageContent) {
+  if (!quotedMessageContent || !contextInfo) {
     return null;
   }
 
   return {
     key: {
       remoteJid: message.key.remoteJid,
-      id: contextInfo!.stanzaId!,
+      id: contextInfo.stanzaId!,
       fromMe:
-        contextInfo!.participant ===
-        getJidFromNumber(process.env.PHONE_NUMBER!),
-      participant: contextInfo!.participant,
+        contextInfo.participant ===
+        getJidFromNumber(process.env.PHONE_NUMBER ?? ""),
+      participant: contextInfo.participant,
     },
     message: quotedMessageContent,
     currentMessage: message,
@@ -63,16 +56,14 @@ export async function getQuotedMessage(
 export async function findMedia(
   message: proto.IWebMessageInfo
 ): Promise<proto.IWebMessageInfo | null> {
-  // Cek pesan saat ini
   if (message.message?.imageMessage || message.message?.videoMessage) {
     return message;
   }
-  // Cek pesan yang di-quote
+
   if (message.message?.extendedTextMessage?.contextInfo?.quotedMessage) {
     const quoted =
       message.message.extendedTextMessage.contextInfo.quotedMessage;
     if (quoted.imageMessage || quoted.videoMessage) {
-      // Kita perlu "membangun" ulang message object agar bisa di-download oleh Baileys
       return {
         key: {
           ...message.message.extendedTextMessage.contextInfo,
@@ -86,11 +77,16 @@ export async function findMedia(
 }
 
 /**
- * Mendownload media dari URL dan mengembalikannya sebagai Buffer.
+ * Mendownload media dari URL menggunakan native fetch dan mengembalikannya sebagai Buffer.
  */
 export async function downloadFromUrl(url: string): Promise<Buffer> {
-  const response = await axios.get(url, { responseType: "arraybuffer" });
-  return Buffer.from(response.data, "utf-8");
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(
+      `Failed to download from URL (${response.status} ${response.statusText})`
+    );
+  }
+  return Buffer.from(await response.arrayBuffer());
 }
 
 /**
@@ -104,15 +100,12 @@ export async function findSticker(
     return null;
   };
 
-  // Cek pesan saat ini (jika ada caption di stiker)
   let found = check(message);
   if (found) return found;
 
-  // Cek pesan yang di-quote
   if (message.message?.extendedTextMessage?.contextInfo?.quotedMessage) {
     const quoted =
       message.message.extendedTextMessage.contextInfo.quotedMessage;
-    // "Bangun" ulang message object
     const fullQuotedMessage: proto.IWebMessageInfo = {
       key: {
         ...message.message.extendedTextMessage.contextInfo,

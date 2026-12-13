@@ -1,49 +1,50 @@
-import { Express, Request, Response } from "express";
-import { glob } from "fast-glob";
-import path from "path";
-import { RouteModule } from "../../lib/types";
+import type { Express, Request, Response } from "express";
+import path from "node:path";
+import type { RouteModule } from "../../lib/types";
 import { JsonResponse } from "../../lib/api-helpers";
 import { generateLog } from "../utils/logger";
 
-const isDevelopment = __filename.endsWith(".ts");
-/**
- * Mengubah path file menjadi URL endpoint untuk Express.
- * Contoh: 'src/api/bot/[slug]/route.ts' -> '/bot/:slug'
- * @param filePath - Path file route.
- * @returns URL endpoint yang sesuai.
- */
-function pathToUrl(filePath: string): string {
-  const rootDir = isDevelopment ? "src/api" : "dist/src/api"; // Menyesuaikan root directory
-  const apiDir = path.resolve(process.cwd(), rootDir);
-  const relativePath = path.relative(apiDir, filePath);
+const API_DIR = path.resolve(import.meta.dir, "../../FE/api");
 
-  // Mengambil direktori dari file route.ts
-  const dirPath = path.dirname(relativePath);
+/**
+ * Mengubah path file relatif menjadi URL endpoint untuk Express.
+ * Contoh: 'bot/[slug]/route.ts' -> '/bot/:slug'
+ */
+function pathToUrl(relativeFilePath: string): string {
+  const dirPath = path.dirname(relativeFilePath);
 
   return ("/" + dirPath)
-    .replace(/\\/g, "/") // Ganti backslash (Windows) dengan slash
-    .replace(/\[\.\.\.([a-zA-Z0-9_]+)\]/g, "*") // Match [...slug] -> *
-    .replace(/\[([a-zA-Z0-9_]+)\]/g, ":$1") // Match [slug] -> :slug
-    .replace(/\/\.$/, "/"); // Handle root route case
+    .replace(/\\/g, "/")
+    .replace(/\[\.\.\.([a-zA-Z0-9_]+)\]/g, "*")
+    .replace(/\[([a-zA-Z0-9_]+)\]/g, ":$1")
+    .replace(/\/\.$/, "/");
 }
 
 /**
- * Membaca semua file `route.ts` di dalam direktori src/api,
+ * Memindai semua file `route.ts` di dalam direktori src/FE/api menggunakan Bun.Glob,
  * dan mendaftarkannya sebagai endpoint di aplikasi Express.
- * @param app - Instance Express.
  */
 export async function registerApiRoutes(app: Express): Promise<void> {
   generateLog(
     { type: "info", system: "registerApiRoutes" },
     "Mendaftarkan API routes..."
   );
-  const searchPath = path
-    .resolve(
-      process.cwd(),
-      isDevelopment ? "src/api/**/route.ts" : "dist/src/api/**/route.js"
-    )
-    .replace(/\\/g, "/");
-  const routeFiles = await glob(searchPath);
+
+  const glob = new Bun.Glob("**/route.ts");
+  const routeFiles: string[] = [];
+
+  try {
+    for await (const relFile of glob.scan({ cwd: API_DIR })) {
+      routeFiles.push(relFile);
+    }
+  } catch (error) {
+    generateLog(
+      { type: "warn", system: "registerApiRoutes" },
+      `Direktori API tidak ditemukan di ${API_DIR}:`,
+      error
+    );
+    return;
+  }
 
   if (routeFiles.length === 0) {
     generateLog(
@@ -53,70 +54,73 @@ export async function registerApiRoutes(app: Express): Promise<void> {
     return;
   }
 
-  for (const file of routeFiles) {
-    const url = pathToUrl(file);
+  for (const relFile of routeFiles) {
+    const fullPath = path.join(API_DIR, relFile);
+    const url = pathToUrl(relFile);
+
     try {
-      const module: RouteModule = require(file);
+      const module = (await import(fullPath)) as RouteModule;
 
-      Object.keys(module).forEach((method) => {
+      for (const method of Object.keys(module)) {
         const handler = module[method.toUpperCase() as keyof RouteModule];
-        if (typeof handler === "function") {
-          const httpMethod = method.toLowerCase() as keyof Express;
+        if (typeof handler !== "function") continue;
 
-          if (typeof app[httpMethod] === "function") {
-            (app[httpMethod] as Function)(
-              url,
-              (req: Request, res: Response) => {
-                try {
-                  generateLog(
-                    { type: "info", system: "registerApiRoutes" },
-                    `[API] ${method.toUpperCase()} ${req.originalUrl}`
-                  );
-                  const context = { params: req.params, query: req.query };
-                  // Menggunakan Promise.resolve untuk menangani handler sync dan async
-                  Promise.resolve(handler(req, res, context)).catch((err) => {
-                    generateLog(
-                      { type: "error", system: "registerApiRoutes" },
-                      `Error pada handler ${method.toUpperCase()} ${url}:`,
-                      err
-                    );
-                    if (!res.headersSent) {
-                      JsonResponse(res, 500, {
-                        success: false,
-                        message: "Internal Server Error",
-                      });
-                    }
-                  });
-                } catch (err) {
-                  generateLog(
-                    { type: "error", system: "registerApiRoutes" },
-                    `Error sinkron pada ${method.toUpperCase()} ${url}:`,
-                    err
-                  );
-                  if (!res.headersSent) {
-                    JsonResponse(res, 500, {
-                      success: false,
-                      message: "Internal Server Error",
-                    });
-                  }
-                }
-              }
-            );
+        const httpMethod = method.toLowerCase() as keyof Express;
+        if (typeof app[httpMethod] !== "function") continue;
+
+        (app[httpMethod] as Function)(url, (req: Request, res: Response) => {
+          try {
             generateLog(
               { type: "info", system: "registerApiRoutes" },
-              `Terdaftar: ${method.toUpperCase()} ${url}`
+              `[API] ${method.toUpperCase()} ${req.originalUrl}`
             );
+            const params: Record<string, string> = {};
+            for (const [k, v] of Object.entries(req.params)) {
+              params[k] = Array.isArray(v) ? v.join("/") : String(v);
+            }
+            const context = { params, query: req.query };
+            Promise.resolve(handler(req, res, context)).catch((err) => {
+              generateLog(
+                { type: "error", system: "registerApiRoutes" },
+                `Error pada handler ${method.toUpperCase()} ${url}:`,
+                err
+              );
+              if (!res.headersSent) {
+                JsonResponse(res, 500, {
+                  success: false,
+                  message: "Internal Server Error",
+                });
+              }
+            });
+          } catch (err) {
+            generateLog(
+              { type: "error", system: "registerApiRoutes" },
+              `Error sinkron pada ${method.toUpperCase()} ${url}:`,
+              err
+            );
+            if (!res.headersSent) {
+              JsonResponse(res, 500, {
+                success: false,
+                message: "Internal Server Error",
+              });
+            }
           }
-        }
-      });
+        });
+
+        generateLog(
+          { type: "info", system: "registerApiRoutes" },
+          `Terdaftar: ${method.toUpperCase()} ${url}`
+        );
+      }
     } catch (error) {
       generateLog(
         { type: "error", system: "registerApiRoutes" },
-        `Gagal memuat route dari file: ${file}`,
+        `Gagal memuat route dari file: ${fullPath}`,
         error
       );
     }
   }
+
   generateLog(
     { type: "info", system: "registerApiRoutes" },
     "Pendaftaran API routes selesai."

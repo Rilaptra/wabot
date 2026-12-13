@@ -1,26 +1,24 @@
 import makeWASocket, {
   useMultiFileAuthState,
   makeCacheableSignalKeyStore,
-  BaileysEventMap,
+  type BaileysEventMap,
 } from "@whiskeysockets/baileys";
-
 import P from "pino";
-import { readdirSync } from "fs";
-import path from "path";
+import path from "node:path";
 import { generateLog } from "../utils/logger";
 import { baileysEvents } from "./constants";
-import { MessageCommands, BaileysSocket } from "../../lib/types";
+import type { MessageCommands, BaileysSocket } from "../../lib/types";
 import { Messages } from "../services/message-store";
 import { loadConfig } from "./config";
 
 let sock: BaileysSocket = {} as BaileysSocket;
-// --- PERUBAHAN UTAMA DI SINI ---
-// Mendeteksi apakah kita sedang menjalankan file .ts (development) atau .js (production)
-const isDevelopment = __filename.endsWith(".ts");
-const rootDir = isDevelopment ? "src" : "dist/src"; // Menyesuaikan root directory
-const fileExtension = isDevelopment ? ".ts" : ".js"; // Menyesuaikan ekstensi file
+
+const COMMANDS_DIR = path.resolve(import.meta.dir, "../commands");
+const EVENTS_DIR = path.resolve(import.meta.dir, "../events");
 
 export async function connectToWhatsApp(): Promise<BaileysSocket> {
+  await loadConfig();
+
   const logger = P({ level: "silent" }, P.destination("baileys.log"));
   const { state, saveCreds } = await useMultiFileAuthState(
     "baileys_auth_session"
@@ -34,66 +32,46 @@ export async function connectToWhatsApp(): Promise<BaileysSocket> {
     logger,
     browser: ["ios", "Chrome", "10.15.7"],
     generateHighQualityLinkPreview: true,
-    // Provide a default getMessage function for our store to patch
-    // This is important for Baileys v6+
   }) as BaileysSocket;
 
-  Messages.bind(50_000);
+  await Messages.bind(50_000);
   sock.saveCreds = saveCreds;
   sock.commands = new Map<string, MessageCommands>();
 
-  loadCommands();
-  loadEvents();
-  loadConfig();
+  await loadCommands();
+  await loadEvents();
 
   return sock;
 }
 
-function loadCommands() {
+async function loadCommands(): Promise<void> {
   const counter = { group: 0, chat: 0, total: 0 };
-  // Path sekarang dinamis berdasarkan lingkungan (dev/prod)
-  const commandsBasePath = path.join(process.cwd(), rootDir, "commands");
+  const glob = new Bun.Glob("*/*/*.ts");
 
   try {
-    const commandCategories = readdirSync(commandsBasePath, {
-      withFileTypes: true,
-    })
-      .filter((dirent) => dirent.isDirectory())
-      .map((dirent) => dirent.name);
+    for await (const relFile of glob.scan({ cwd: COMMANDS_DIR })) {
+      const [category, role] = relFile.split(/[\\/]/);
+      const commandPath = path.join(COMMANDS_DIR, relFile);
+      const mod = await import(commandPath);
+      const command: MessageCommands | undefined = mod.default;
 
-    for (const category of commandCategories) {
-      const categoryPath = path.join(commandsBasePath, category);
-      const roles = readdirSync(categoryPath, { withFileTypes: true })
-        .filter((dirent) => dirent.isDirectory())
-        .map((dirent) => dirent.name);
+      if (!command?.name) continue;
 
-      for (const role of roles) {
-        const rolePath = path.join(categoryPath, role);
-        // Hanya mencari file dengan ekstensi yang benar (.js di production)
-        const commandFiles = readdirSync(rolePath).filter((file) =>
-          file.endsWith(fileExtension)
-        );
+      command.category = command.category || [category as "group" | "chat"];
+      command.isAdminCommand = command.isAdminCommand || role === "admin";
 
-        for (const file of commandFiles) {
-          const commandPath = path.join(rolePath, file);
-          const command: MessageCommands = require(commandPath).default;
+      sock.commands.set(command.name, command);
+      counter.total++;
+      if (command.category.includes("group")) counter.group++;
+      if (command.category.includes("chat")) counter.chat++;
 
-          command.category = command.category || [category as "group" | "chat"];
-          command.isAdminCommand = command.isAdminCommand || role === "admin";
-
-          sock.commands.set(command.name, command);
-          counter.total++;
-          if (command.category.includes("group")) counter.group++;
-          if (command.category.includes("chat")) counter.chat++;
-
-          if (command.aliases) {
-            command.aliases.forEach((alias) =>
-              sock.commands.set(alias, command)
-            );
-          }
+      if (command.aliases) {
+        for (const alias of command.aliases) {
+          sock.commands.set(alias, command);
         }
       }
     }
+
     generateLog(
       { type: "info", system: "loadCommands" },
       `Loaded ${counter.total} commands (${counter.group} group, ${counter.chat} chat).`
@@ -107,41 +85,53 @@ function loadCommands() {
   }
 }
 
-function loadEvents() {
-  const eventsPath = path.join(process.cwd(), rootDir, "events");
-  const eventFiles = readdirSync(eventsPath).filter((file) =>
-    file.endsWith(fileExtension)
-  );
-
+async function loadEvents(): Promise<void> {
+  const glob = new Bun.Glob("*.ts");
   let loadedCount = 0;
-  for (const file of eventFiles) {
-    try {
-      const eventName = path.basename(
-        file,
-        path.extname(file)
-      ) as keyof BaileysEventMap;
-      if (!baileysEvents.includes(eventName)) {
+  let totalFiles = 0;
+
+  try {
+    for await (const file of glob.scan({ cwd: EVENTS_DIR })) {
+      totalFiles++;
+      try {
+        const eventName = path.basename(
+          file,
+          path.extname(file)
+        ) as keyof BaileysEventMap;
+
+        if (!baileysEvents.includes(eventName)) {
+          generateLog(
+            { type: "warn", system: "loadEvents" },
+            `Skipping unknown event: ${eventName}`
+          );
+          continue;
+        }
+
+        const mod = await import(path.join(EVENTS_DIR, file));
+        const eventHandler = mod.default;
+        if (typeof eventHandler === "function") {
+          sock.ev.on(eventName, eventHandler);
+          loadedCount++;
+        }
+      } catch (error) {
         generateLog(
-          { type: "warn", system: "loadEvents" },
-          `Skipping unknown event: ${eventName}`
+          { type: "error", system: "loadEvents" },
+          `Failed to load event from ${file}:`,
+          error
         );
-        continue;
       }
-      const eventHandler = require(path.join(eventsPath, file)).default;
-      sock.ev.on(eventName, eventHandler);
-      loadedCount++;
-    } catch (error) {
-      generateLog(
-        { type: "error", system: "loadEvents" },
-        `Failed to load event from ${file}:`,
-        error
-      );
     }
+  } catch (error) {
+    generateLog(
+      { type: "error", system: "loadEvents" },
+      "Error scanning events directory:",
+      error
+    );
   }
 
   generateLog(
     { type: "info", system: "loadEvents" },
-    `Loaded ${loadedCount}/${eventFiles.length} events.`
+    `Loaded ${loadedCount}/${totalFiles} events.`
   );
 }
 

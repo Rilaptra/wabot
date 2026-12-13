@@ -1,5 +1,5 @@
-const fs = require("fs");
-const path = require("path");
+import fs from "node:fs";
+import path from "node:path";
 
 function dirToObjectSync(startPath) {
   const result = {};
@@ -13,24 +13,21 @@ function dirToObjectSync(startPath) {
         result[item.name] = fullPath.split(path.sep).join("/");
       }
     }
-  } catch (error) {
-    // Tidak mencetak error di sini, biarkan pemanggil yang menangani.
-    // Jika path tidak ada, ia akan melempar error.
+  } catch {
     return null;
   }
   return result;
 }
 
-// --- Logika Utama ---
 try {
   const srcDir = "src";
   const promptFilePath = "prompt.json";
 
-  let existingPrompt = require("./prompt.json");
+  let existingPrompt = null;
   if (fs.existsSync(promptFilePath)) {
     try {
       existingPrompt = JSON.parse(fs.readFileSync(promptFilePath, "utf-8"));
-    } catch (e) {
+    } catch {
       console.log(`Info: ${promptFilePath} rusak. Akan dibuat ulang.`);
     }
   }
@@ -39,24 +36,24 @@ try {
   const hasChanged =
     JSON.stringify(currentDirObject) !== JSON.stringify(existingPrompt);
 
-  if (!hasChanged) {
+  if (!hasChanged && existingPrompt?.lib) {
     console.log("Struktur file tidak berubah. Membuat prompt.md...");
     const prompt = existingPrompt;
     const files = [
       prompt.lib["server.ts"],
       prompt.lib["interfaces.ts"],
       prompt.lib["types.ts"],
-    ];
+    ].filter(Boolean);
 
     let template = "";
     for (const file of files) {
-      template += `// ${file}\n\`\`\`${file.match(/.*\.(\w+)$/)[1]}\n`;
+      const ext = file.match(/.*\.(\w+)$/)?.[1] || "";
+      template += `// ${file}\n\`\`\`${ext}\n`;
       template += fs.readFileSync(file, "utf-8");
       template += "\n```\n\n";
     }
     fs.writeFileSync("prompt.md", template);
-    console.log("prompt.md berhasil dibuat dan prompt.json telah direset.");
-    console.log("Membuka prompt.md...");
+    console.log("prompt.md berhasil dibuat.");
   } else {
     console.log("Struktur file berubah. Memperbarui prompt.json...");
     fs.writeFileSync(promptFilePath, JSON.stringify(currentDirObject, null, 2));

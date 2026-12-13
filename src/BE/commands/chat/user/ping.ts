@@ -1,5 +1,4 @@
-import { delay } from "@whiskeysockets/baileys";
-import { MessageCommands } from "../../../../lib/types";
+import type { MessageCommands } from "../../../../lib/types";
 import { Messages } from "../../../services/message-store";
 
 export default {
@@ -7,13 +6,11 @@ export default {
   aliases: ["p"],
   description: "Mengecek kecepatan respon bot.",
   usage: "ping",
-  async execute(message, args, chat, messages) {
-    // Menghitung waktu respon
+  async execute(_message, _args, chat) {
     const startTime = Date.now();
     const msg = await Messages.send(chat.id, { text: "loading.." });
-    const endTime = Date.now();
-    const responseTime = endTime - startTime;
-    await delay(1000);
+    const responseTime = Date.now() - startTime;
+    await Bun.sleep(1000);
 
     await Messages.send(chat.id, {
       text: `pong! \`${responseTime}ms\``,

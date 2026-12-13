@@ -1,7 +1,7 @@
-import { Boom } from "@hapi/boom";
-import { BaileysEventMap, DisconnectReason } from "@whiskeysockets/baileys";
+import type { Boom } from "@hapi/boom";
+import { type BaileysEventMap, DisconnectReason } from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
-import { rmSync, writeFileSync } from "fs";
+import { rmSync } from "node:fs";
 import { Server } from "../core/server";
 import { sock, connectToWhatsApp } from "../core/bot";
 import { generateLog, progressBar } from "../utils/logger";
@@ -31,7 +31,7 @@ export default async function connectionUpdate({
         "New session detected. clearing messages data..."
       );
       progressBar(0, 1, Date.now(), { title: "Clearing messages data..." });
-      writeFileSync("./messages.json", "[]");
+      await Bun.write("./messages.json", "[]");
       progressBar(1, 1, Date.now(), { title: "Clearing messages data..." });
       generateLog(
         { type: "info", eventName: "connection.update" },
@@ -48,16 +48,6 @@ export default async function connectionUpdate({
           { type: "info", eventName: "connection.update" },
           `Your Pairing code: ${code}`
         );
-        // await sendDiscordWebhook({
-        //   embeds: [
-        //     {
-        //       fields: [{ name: "Pairing Code", value: code }],
-        //       color: 0xffff00,
-        //       timestamp: new Date().toISOString(),
-        //       footer: { text: "WhatsApp Bot" },
-        //     },
-        //   ],
-        // });
       } catch (error) {
         generateLog(
           { type: "error", eventName: "connection.update" },
@@ -89,18 +79,15 @@ export default async function connectionUpdate({
       `Connection closed due to: ${lastDisconnect?.error}, reconnecting: ${shouldReconnect}`
     );
 
-    // Connection Failure
     if (reason === 405) {
       generateLog(
         { type: "warn", eventName: "connection.update" },
         "Deleting baileys_auth_session..."
       );
-      rmSync("./baileys_auth_session", { recursive: true });
+      rmSync("./baileys_auth_session", { recursive: true, force: true });
     }
 
     if (shouldReconnect) {
-      // Koneksi ulang akan di-handle oleh loop di index.ts jika koneksi awal gagal.
-      // Jika koneksi terputus saat berjalan, kita coba sambungkan lagi dari sini.
       connectToWhatsApp();
     } else {
       generateLog(
@@ -108,14 +95,10 @@ export default async function connectionUpdate({
         "Connection closed. You are logged out and will not be reconnected.",
         "Clearing credentials and messages..."
       );
-      generateLog(
-        { type: "warn", eventName: "connection.update" },
-        "Clearing credentials and messages..."
-      );
       progressBar(0, 2, Date.now(), { title: "Clearing credentials..." });
-      rmSync("./baileys_auth_session", { recursive: true });
+      rmSync("./baileys_auth_session", { recursive: true, force: true });
       progressBar(1, 2, Date.now(), { title: "Clearing messages..." });
-      writeFileSync("./messages.json", "[]");
+      await Bun.write("./messages.json", "[]");
       progressBar(2, 2, Date.now(), { title: "Clearing messages..." });
       generateLog({ type: "success", eventName: "connection.update" }, "Done.");
     }
