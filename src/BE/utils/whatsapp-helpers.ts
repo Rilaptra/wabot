@@ -1,8 +1,10 @@
 import {
+  downloadMediaMessage,
   type WAMessage,
   type proto,
   S_WHATSAPP_NET,
 } from "@whiskeysockets/baileys";
+import { Messages } from "../services/message-store";
 
 export function isValidNumber(number: string): boolean {
   // Indonesian E.164 format (628 + 8 to 11 digits)
@@ -89,33 +91,69 @@ export async function downloadFromUrl(url: string): Promise<Buffer> {
   return Buffer.from(await response.arrayBuffer());
 }
 
-/**
- * Mencari stiker di pesan saat ini atau di pesan yang di-quote.
- */
+function unwrapSticker(msg: WAMessage): WAMessage | null {
+  const raw = msg.message as Record<string, unknown> | undefined;
+  if (!raw) return null;
+
+  const audioSticker = (
+    raw.audioStickerMessage as
+      | { message?: { stickerMessage?: proto.Message.IStickerMessage } }
+      | undefined
+  )?.message?.stickerMessage;
+  if (audioSticker) {
+    return {
+      ...msg,
+      message: { stickerMessage: audioSticker },
+    } as WAMessage;
+  }
+
+  if (msg.message?.stickerMessage) return msg;
+  return null;
+}
+
 export async function findSticker(
   message: WAMessage,
 ): Promise<WAMessage | null> {
-  const check = (msg: WAMessage) => {
-    if (msg.message?.stickerMessage) return msg;
-    return null;
-  };
+  const direct = unwrapSticker(message);
+  if (direct) return direct;
 
-  let found = check(message);
-  if (found) return found;
+  const ctx = message.message?.extendedTextMessage?.contextInfo;
+  if (ctx?.stanzaId) {
+    const stored = await Messages.get(ctx.stanzaId);
+    if (stored) {
+      const fromStore = unwrapSticker(stored);
+      if (fromStore) return fromStore;
+    }
+  }
 
-  if (message.message?.extendedTextMessage?.contextInfo?.quotedMessage) {
-    const quoted =
-      message.message.extendedTextMessage.contextInfo.quotedMessage;
+  if (ctx?.quotedMessage) {
     const fullQuotedMessage: WAMessage = {
       key: {
-        ...message.message.extendedTextMessage.contextInfo,
+        ...ctx,
         remoteJid: message.key.remoteJid!,
       },
-      message: quoted,
+      message: ctx.quotedMessage,
     };
-    found = check(fullQuotedMessage);
-    if (found) return found;
+    const fromQuoted = unwrapSticker(fullQuotedMessage);
+    if (fromQuoted) return fromQuoted;
   }
 
   return null;
+}
+
+export async function downloadStickerAudio(
+  stickerMsg: WAMessage,
+): Promise<Buffer | null> {
+  const sticker = stickerMsg.message?.stickerMessage as
+    | (proto.Message.IStickerMessage & {
+        audioMessage?: proto.Message.IAudioMessage;
+      })
+    | undefined;
+  if (!sticker?.audioMessage) return null;
+
+  const audioWrapper: WAMessage = {
+    key: stickerMsg.key,
+    message: { audioMessage: sticker.audioMessage },
+  };
+  return (await downloadMediaMessage(audioWrapper, "buffer", {})) as Buffer;
 }

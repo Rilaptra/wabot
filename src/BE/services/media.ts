@@ -268,31 +268,49 @@ export async function convertImageFormat(
  */
 export async function convertToMp4(
   inputBuffer: Buffer,
-  options: { inputExt?: string; mute?: boolean } = {}
+  options: { inputExt?: string; mute?: boolean; audioBuffer?: Buffer | null } = {}
 ): Promise<Buffer> {
   const inputExt = options.inputExt || "webp";
   return withTempFiles(inputBuffer, inputExt, "mp4", async (inPath, outPath) => {
-    const args = [
-      "-i",
-      inPath,
-      "-vf",
-      "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-      "-c:v",
-      "libx264",
-      "-pix_fmt",
-      "yuv420p",
-      "-movflags",
-      "+faststart",
-    ];
-    if (options.mute) {
-      args.push("-an");
-    } else {
-      args.push("-c:a", "aac", "-b:a", "128k");
-    }
-    args.push(outPath);
+    const hasExtraAudio = Boolean(options.audioBuffer && !options.mute);
+    const audioPath = hasExtraAudio
+      ? path.join(os.tmpdir(), `wabot-aud-${crypto.randomUUID().slice(0, 10)}.ogg`)
+      : null;
 
-    await runFfmpeg(args);
-    return Buffer.from(await Bun.file(outPath).arrayBuffer());
+    if (audioPath && options.audioBuffer) {
+      await Bun.write(audioPath, options.audioBuffer);
+    }
+
+    try {
+      const args = ["-i", inPath];
+      if (audioPath) {
+        args.push("-i", audioPath);
+      }
+      args.push(
+        "-vf",
+        "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart"
+      );
+      if (options.mute) {
+        args.push("-an");
+      } else {
+        args.push("-c:a", "aac", "-b:a", "128k");
+        if (audioPath) {
+          args.push("-shortest");
+        }
+      }
+      args.push(outPath);
+
+      await runFfmpeg(args);
+      return Buffer.from(await Bun.file(outPath).arrayBuffer());
+    } finally {
+      if (audioPath) rmSync(audioPath, { force: true });
+    }
   });
 }
 

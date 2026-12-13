@@ -160,6 +160,7 @@ export default {
             await sock.relayMessage(chat.id, waMsg.message!, {
               messageId: waMsg.key.id!,
             });
+            Messages.add(waMsg);
           } else {
             await Messages.send(
               chat.id,

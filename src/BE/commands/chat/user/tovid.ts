@@ -5,6 +5,7 @@ import { Messages } from "../../../services/message-store";
 import { convertToMp4 } from "../../../services/media";
 import {
   downloadFromUrl,
+  downloadStickerAudio,
   findMedia,
   findSticker,
 } from "../../../utils/whatsapp-helpers";
@@ -28,6 +29,7 @@ export default {
     const mute = asGif || lowerArgs.includes("--mute");
 
     let inputBuffer: Buffer | null = null;
+    let audioBuffer: Buffer | null = null;
     let inputExt = "mp4";
 
     try {
@@ -51,11 +53,12 @@ export default {
             return;
           }
           inputExt = "webp";
-          inputBuffer = (await downloadMediaMessage(
-            stickerMsg,
-            "buffer",
-            {}
-          )) as Buffer;
+          const [stickerBuf, stickerAudio] = await Promise.all([
+            downloadMediaMessage(stickerMsg, "buffer", {}) as Promise<Buffer>,
+            mute ? Promise.resolve(null) : downloadStickerAudio(stickerMsg),
+          ]);
+          inputBuffer = stickerBuf;
+          audioBuffer = stickerAudio;
         } else {
           const mediaMsg = await findMedia(message);
           if (mediaMsg?.message?.videoMessage) {
@@ -87,7 +90,7 @@ export default {
           : "> _Mengonversi ke video MP4..._ 🎬",
       });
 
-      const mp4Buffer = await convertToMp4(inputBuffer, { inputExt, mute });
+      const mp4Buffer = await convertToMp4(inputBuffer, { inputExt, mute, audioBuffer });
 
       await Messages.send(
         chat.id,
