@@ -61,8 +61,12 @@ export async function requestBotPairingCode(
   if (!sanitized || sanitized.length < 10) {
     throw new Error("Nomor HP tidak valid (contoh: 6281234567890).");
   }
+  if (Server.botState.connection === "close" || !sock || typeof sock.requestPairingCode !== "function") {
+    await connectToWhatsApp();
+    await Bun.sleep(2000);
+  }
   if (!sock || typeof sock.requestPairingCode !== "function") {
-    throw new Error("Socket bot belum siap. Coba klik Reconnect dulu.");
+    throw new Error("Socket bot belum siap. Coba klik Connect/QR dulu.");
   }
   const code = await sock.requestPairingCode(sanitized, customCode);
   Server.updateBotState({ pairingCode: code });
