@@ -1,4 +1,12 @@
+import { readdirSync, statSync, unlinkSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import chalk from "chalk";
+import {
+  flushRemoteAuthState,
+  pullRemoteAuthState,
+  setOnFencedOut,
+} from "./BE/core/auth-sync";
 import { connectToWhatsApp } from "./BE/core/bot";
 import { Server } from "./BE/core/server";
 import { closeDatabase } from "./BE/services/database";
@@ -6,12 +14,36 @@ import { generateLog, progressBar } from "./BE/utils/logger";
 
 const timestamp = Date.now();
 
+function cleanupStaleTempFiles(): void {
+  try {
+    const tmpDir = os.tmpdir();
+    const cutoff = Date.now() - 60 * 60 * 1000;
+    for (const name of readdirSync(tmpDir)) {
+      if (!name.startsWith("wabot-")) continue;
+      const full = path.join(tmpDir, name);
+      try {
+        const st = statSync(full);
+        if (st.isFile() && st.mtimeMs < cutoff) {
+          unlinkSync(full);
+        }
+      } catch {
+        // ignore individual temp file errors
+      }
+    }
+  } catch {
+    // ignore tmpdir scan errors
+  }
+}
+
 async function main() {
+  cleanupStaleTempFiles();
+
   progressBar(0, 3, timestamp, { title: "Initializing Control Server" });
   const server = new Server({ connection: "connecting" });
   await server.start();
 
-  progressBar(1, 3, timestamp, { title: "Connecting WhatsApp (SQLite Auth)" });
+  progressBar(1, 3, timestamp, { title: "Syncing Auth & Connecting WhatsApp" });
+  await pullRemoteAuthState();
   const botInstance = await connectToWhatsApp();
 
   progressBar(3, 3, timestamp, { title: "Wabot v2 Ready!" });
@@ -26,6 +58,7 @@ async function main() {
       `Menerima sinyal ${signal}. Memulai graceful shutdown...`
     );
     try {
+      await flushRemoteAuthState("shutdown");
       await server.stop();
       botInstance.end(new Error(`Shutdown by ${signal}`));
       closeDatabase();
@@ -41,6 +74,10 @@ async function main() {
       process.exit(1);
     }
   };
+
+  setOnFencedOut(() => {
+    void shutdown("FENCED_OUT");
+  });
 
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));

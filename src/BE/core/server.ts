@@ -12,6 +12,7 @@ import {
 import { generateLog, getRecentLogs, onLog } from "../utils/logger";
 import { getCommandStats, getDbStats } from "../services/database";
 import { Messages } from "../services/message-store";
+import { flushRemoteAuthState, getAuthSyncStatus } from "./auth-sync";
 
 const DASHBOARD_HTML_PATH = path.resolve(
   import.meta.dir,
@@ -121,6 +122,7 @@ export class Server {
       },
       db,
       commandsLoaded: uniqueCommands,
+      authSync: getAuthSyncStatus(),
       botState: {
         connection: Server.botState.connection,
         qrDataUrl: Server.botState.qrDataUrl,
@@ -161,6 +163,42 @@ export class Server {
             });
           }
           return new Response("Dashboard file not found", { status: 404 });
+        }
+
+        // Lightweight healthcheck for Ghost Agent watchdog (always unauthenticated)
+        if (pathname === "/api/health" && req.method === "GET") {
+          const sync = getAuthSyncStatus();
+          return json({
+            ok: true,
+            serverReady: Server.isReady,
+            connection: Server.botState.connection,
+            ready: Server.botState.connection === "open",
+            epoch: sync.epoch,
+            fencedOut: sync.fencedOut,
+            uptimeMs: Date.now() - Server.startedAt,
+          });
+        }
+
+        // Optional Bearer auth when WABOT_API_SECRET is configured
+        const apiSecret = process.env.WABOT_API_SECRET?.trim();
+        if (apiSecret && pathname.startsWith("/api/")) {
+          const authHeader = req.headers.get("authorization") || "";
+          const altHeader = req.headers.get("x-wabot-secret") || "";
+          const provided = authHeader.startsWith("Bearer ")
+            ? authHeader.slice(7).trim()
+            : altHeader.trim();
+          if (provided !== apiSecret) {
+            return json({ success: false, message: "Unauthorized" }, 401);
+          }
+        }
+
+        // Force flush encrypted auth state to Erzysh Hub (used before graceful handoff)
+        if (pathname === "/api/auth/flush" && req.method === "POST") {
+          const ok = await flushRemoteAuthState("manual");
+          return json({
+            success: ok,
+            data: getAuthSyncStatus(),
+          });
         }
 
         // Status endpoints

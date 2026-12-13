@@ -11,6 +11,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { getDb } from "../services/database";
 import { generateLog } from "../utils/logger";
+import { markAuthDirty } from "./auth-sync";
 
 const CREDS_KEY = "creds";
 
@@ -87,6 +88,7 @@ export async function useSQLiteAuthState(
 
   const writeData = (key: string, data: unknown): void => {
     upsertStmt.run(key, JSON.stringify(data, BufferJSON.replacer), Date.now());
+    markAuthDirty();
   };
 
   const creds: AuthenticationCreds =
@@ -137,6 +139,7 @@ export async function useSQLiteAuthState(
           }
         });
         tx();
+        markAuthDirty();
       },
     },
   };

@@ -66,12 +66,31 @@ export default async function connectionUpdate({
   if (connection === "close") {
     sock.ready = false;
     const reason = (lastDisconnect?.error as Boom)?.output?.statusCode;
-    const shouldReconnect = reason !== DisconnectReason.loggedOut;
+    const isReplaced = reason === DisconnectReason.connectionReplaced;
+    const isLoggedOut = reason === DisconnectReason.loggedOut;
+    const shouldReconnect = !isLoggedOut && !isReplaced;
 
     generateLog(
       { type: "warn", eventName: "connection.update" },
       `Connection closed (reason: ${reason ?? "unknown"}), reconnecting: ${shouldReconnect}`
     );
+
+    if (isReplaced) {
+      generateLog(
+        { type: "warn", eventName: "connection.update" },
+        "Session replaced by another device (440 connectionReplaced). Stopping without reconnect to prevent conflict."
+      );
+      Server.updateBotState({
+        connection: "close",
+        qr: undefined,
+        qrDataUrl: undefined,
+        pairingCode: undefined,
+      });
+      if (process.env.ERZYSH_HUB_URL) {
+        process.exit(0);
+      }
+      return;
+    }
 
     if (reason === 405) {
       generateLog(
