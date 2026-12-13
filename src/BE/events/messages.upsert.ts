@@ -17,6 +17,93 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function normalizeId(jidOrNumber?: string | null): string | null {
+  if (!jidOrNumber) return null;
+  const digits = jidOrNumber.split("@")[0].split(":")[0].replace(/\D/g, "");
+  return digits || null;
+}
+
+async function resolveSenderIds(
+  m: NonNullable<BaileysEventMap["messages.upsert"]["messages"][number]>
+): Promise<{ displayId: string; candidates: Set<string>; rawPrimary: string }> {
+  const candidates = new Set<string>();
+
+  if (m.key.fromMe) {
+    for (const id of [process.env.PHONE_NUMBER, sock.user?.id, sock.user?.lid]) {
+      const norm = normalizeId(id);
+      if (norm) candidates.add(norm);
+    }
+    const displayId =
+      normalizeId(process.env.PHONE_NUMBER ?? sock.user?.id) || "me";
+    return { displayId, candidates, rawPrimary: sock.user?.id ?? "" };
+  }
+
+  const rawPrimary = m.key.participant || m.key.remoteJid || "";
+  const rawAlt = m.key.participantAlt || m.key.remoteJidAlt || "";
+
+  let resolvedPn: string | null = null;
+  if (rawAlt && isPnUser(rawAlt)) {
+    resolvedPn = rawAlt;
+  } else if (rawPrimary && isPnUser(rawPrimary)) {
+    resolvedPn = rawPrimary;
+  } else if (rawPrimary && isLidUser(rawPrimary)) {
+    try {
+      const pn = await sock.signalRepository?.lidMapping?.getPNForLID(rawPrimary);
+      if (pn) resolvedPn = pn;
+    } catch {
+      // Fall back to raw LID if mapping is not yet cached
+    }
+  }
+
+  for (const jid of [resolvedPn, rawAlt, rawPrimary]) {
+    const norm = normalizeId(jid);
+    if (norm) candidates.add(norm);
+  }
+
+  const displayId =
+    normalizeId(resolvedPn) ||
+    normalizeId(rawAlt) ||
+    normalizeId(rawPrimary) ||
+    "unknown";
+
+  return { displayId, candidates, rawPrimary };
+}
+
+async function checkIsAdmin(
+  m: NonNullable<BaileysEventMap["messages.upsert"]["messages"][number]>,
+  senderCandidates: Set<string>,
+  rawPrimary: string,
+  admins: string[]
+): Promise<boolean> {
+  if (m.key.fromMe) return true;
+
+  const normalizedAdmins = admins
+    .map((a) => normalizeId(a))
+    .filter((a): a is string => Boolean(a));
+
+  if (normalizedAdmins.some((adminId) => senderCandidates.has(adminId))) {
+    return true;
+  }
+
+  if (rawPrimary && isLidUser(rawPrimary) && sock.signalRepository?.lidMapping) {
+    for (const adminId of normalizedAdmins) {
+      try {
+        const lid = await sock.signalRepository.lidMapping.getLIDForPN(
+          `${adminId}@s.whatsapp.net`
+        );
+        const normLid = normalizeId(lid);
+        if (normLid && senderCandidates.has(normLid)) {
+          return true;
+        }
+      } catch {
+        // Ignore lookup error
+      }
+    }
+  }
+
+  return false;
+}
+
 export default async function messageUpsert({
   messages,
 }: BaileysEventMap["messages.upsert"]) {
@@ -32,10 +119,6 @@ export default async function messageUpsert({
   };
 
   if (chat.isStatus) return;
-
-  const sender = m.key.fromMe
-    ? process.env.PHONE_NUMBER ?? sock.user?.id ?? ""
-    : m.key.participant || m.key.remoteJid;
 
   const content = extractMessageContent(m.message);
   if (!content) return;
@@ -87,13 +170,18 @@ export default async function messageUpsert({
     return;
   }
 
-  // 2. Validasi Role (Admin/User)
-  const senderId = sender.split("@")[0].split(":")[0];
-  if (command.isAdminCommand && !m.key.fromMe && !admins.includes(senderId)) {
-    await sock.sendMessage(chat.id, {
-      text: "> _*Hanya admin bot yang bisa menggunakan command ini.*_",
-    });
-    return;
+  // 2. Validasi Role (Admin/User) — mendukung PN & LID (Baileys v7)
+  const { displayId: senderId, candidates: senderCandidates, rawPrimary } =
+    await resolveSenderIds(m);
+
+  if (command.isAdminCommand) {
+    const isAdmin = await checkIsAdmin(m, senderCandidates, rawPrimary, admins);
+    if (!isAdmin) {
+      await sock.sendMessage(chat.id, {
+        text: "> _*Hanya admin bot yang bisa menggunakan command ini.*_",
+      });
+      return;
+    }
   }
 
   // 3. Eksekusi Command
