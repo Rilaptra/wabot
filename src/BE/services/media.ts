@@ -148,8 +148,8 @@ export async function videoToAnimatedSticker(
         "-preset",
         "default",
         "-an",
-        "-vsync",
-        "0",
+        "-fps_mode",
+        "passthrough",
         outPath,
       ]);
       return Buffer.from(await Bun.file(outPath).arrayBuffer());

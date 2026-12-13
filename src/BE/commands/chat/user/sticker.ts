@@ -26,12 +26,22 @@ export default {
       message.message?.videoMessage?.caption ||
       "";
 
-    const lowerArgs = args.map((a) => a.toLowerCase());
-    const crop = lowerArgs.includes("--crop") || lowerArgs.includes("-c");
+    const beforePipe = rawText.split("|")[0] || "";
+    const flagTokens = beforePipe
+      .trim()
+      .split(/ +/)
+      .slice(1)
+      .map((a) => a.toLowerCase());
+    const crop =
+      flagTokens.includes("crop") ||
+      flagTokens.includes("--crop") ||
+      flagTokens.includes("-c");
     const withSound =
-      lowerArgs.includes("--sound") ||
-      lowerArgs.includes("--audio") ||
-      lowerArgs.includes("-a") ||
+      flagTokens.includes("sound") ||
+      flagTokens.includes("--sound") ||
+      flagTokens.includes("audio") ||
+      flagTokens.includes("--audio") ||
+      flagTokens.includes("-a") ||
       rawText.toLowerCase().includes("soundsticker");
 
     const parts = rawText.split("|").map((p) => p.trim());
