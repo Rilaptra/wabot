@@ -1,4 +1,4 @@
-import { BaileysEventMap } from "@whiskeysockets/baileys";
+import type { BaileysEventMap } from "@whiskeysockets/baileys";
 type BaileysEventMapKeys = keyof BaileysEventMap;
 
 export const baileysEvents: BaileysEventMapKeys[] = [
@@ -7,7 +7,6 @@ export const baileysEvents: BaileysEventMapKeys[] = [
   "messaging-history.set",
   "chats.upsert",
   "chats.update",
-  "chats.phoneNumberShare",
   "chats.delete",
   "presence.update",
   "contacts.upsert",

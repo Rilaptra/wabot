@@ -4,7 +4,8 @@ import {
   isJidBroadcast,
   isJidGroup,
   isJidStatusBroadcast,
-  isJidUser,
+  isLidUser,
+  isPnUser,
 } from "@whiskeysockets/baileys";
 import { generateLog } from "../utils/logger";
 import { config } from "../core/config";
@@ -24,7 +25,7 @@ export default async function messageUpsert({
   const chat: Chat = {
     id: m.key.remoteJid,
     isGroup: isJidGroup(m.key.remoteJid),
-    isUser: isJidUser(m.key.remoteJid),
+    isUser: Boolean(isPnUser(m.key.remoteJid) || isLidUser(m.key.remoteJid)),
     isBroadcast: isJidBroadcast(m.key.remoteJid),
     isStatus: isJidStatusBroadcast(m.key.remoteJid),
   };

@@ -1,35 +1,34 @@
 {
   "name": "wabot",
   "version": "1.0.0",
-  "description": "WhatsApp Bot optimized for Bun runtime",
+  "description": "WhatsApp Bot optimized for Bun v1.4.5 runtime",
   "license": "ISC",
   "author": "Erzy.sh",
   "main": "src/index.ts",
   "type": "module",
   "engines": {
-    "bun": ">=1.1.0 <=1.4.5"
+    "bun": ">=1.4.4 <=1.4.5"
   },
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "bun --watch src/index.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check",
+    "fmt": "bun fmt",
     "p": "bun run create-prompt.js && code prompt.md"
   },
   "dependencies": {
     "@hapi/boom": "^10.0.1",
-    "@whiskeysockets/baileys": "^6.7.18",
-    "chalk": "^5.4.1",
+    "@whiskeysockets/baileys": "^7.2.1",
+    "chalk": "^6.0.1",
     "express": "^5.1.0",
-    "helmet": "^8.1.0",
-    "pino": "^9.7.0",
+    "helmet": "^9.0.0",
+    "pino": "^10.4.0",
     "qrcode": "^1.5.4",
-    "sharp": "^0.33.5",
-    "wa-sticker-formatter": "^4.4.4"
+    "wa-sticker-formatter": "^5.0.0"
   },
   "devDependencies": {
-    "@types/bun": "^1.2.0",
+    "@types/bun": "^1.4.5",
     "@types/express": "^5.0.3",
-    "@types/qrcode": "^1.5.5",
-    "typescript": "^5.8.3"
+    "@types/qrcode": "^1.5.5"
   }
 }

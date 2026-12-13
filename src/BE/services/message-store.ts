@@ -1,5 +1,7 @@
 import path from "node:path";
 import type {
+  WAMessage,
+  WAMessageKey,
   proto,
   AnyMessageContent,
   MiscMessageGenerationOptions,
@@ -8,7 +10,7 @@ import { generateLog } from "../utils/logger";
 import { sock } from "../core/bot";
 
 interface MinimalMessage {
-  key: proto.IMessageKey;
+  key: WAMessageKey;
   message: proto.IMessage | null | undefined;
   messageTimestamp: number | Long | null | undefined;
 }
@@ -17,7 +19,7 @@ interface SendTask {
   jid: string;
   content: AnyMessageContent;
   options?: MiscMessageGenerationOptions;
-  resolve: (msg: proto.WebMessageInfo | undefined) => void;
+  resolve: (msg: WAMessage | undefined) => void;
   reject: (err: unknown) => void;
 }
 
@@ -25,10 +27,11 @@ interface SendTask {
  * A static class to store recent messages, with persistence and a smart sending queue.
  */
 export class Messages {
-  private static store = new Map<string, proto.IWebMessageInfo>();
+  private static store = new Map<string, WAMessage>();
   private static limit: number = 200;
   private static dbPath = path.join(process.cwd(), "messages.json");
   private static saveTimeout: ReturnType<typeof setTimeout> | null = null;
+  private static memoryPressureBound = false;
   public static pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>();
 
   private static sendQueue: SendTask[] = [];
@@ -36,7 +39,7 @@ export class Messages {
 
   private constructor() {}
 
-  private static toMinimalMessage(msg: proto.IWebMessageInfo): MinimalMessage {
+  private static toMinimalMessage(msg: WAMessage): MinimalMessage {
     return {
       key: msg.key,
       message: msg.message,
@@ -76,8 +79,8 @@ export class Messages {
       const messages = (await file.json()) as MinimalMessage[];
       const recentMessages = messages.slice(-this.limit);
       for (const msg of recentMessages) {
-        if (msg.key.id) {
-          this.store.set(msg.key.id, msg as proto.IWebMessageInfo);
+        if (msg.key?.id) {
+          this.store.set(msg.key.id, msg as WAMessage);
         }
       }
       generateLog(
@@ -116,8 +119,8 @@ export class Messages {
     this.pendingDeletes.set(id, timer);
   }
 
-  public static add(message: proto.IWebMessageInfo): void {
-    const id = message.key.id;
+  public static add(message: WAMessage): void {
+    const id = message.key?.id;
     if (!id || !message.message) {
       return;
     }
@@ -139,9 +142,7 @@ export class Messages {
     this.saveStore();
   }
 
-  public static async get(
-    id: string
-  ): Promise<proto.IWebMessageInfo | undefined> {
+  public static async get(id: string): Promise<WAMessage | undefined> {
     let foundMessage = this.store.get(id);
 
     if (!foundMessage) {
@@ -149,8 +150,8 @@ export class Messages {
         const file = Bun.file(this.dbPath);
         if (await file.exists()) {
           const messages = (await file.json()) as MinimalMessage[];
-          foundMessage = messages.find((msg) => msg.key.id === id) as
-            | proto.IWebMessageInfo
+          foundMessage = messages.find((msg) => msg.key?.id === id) as
+            | WAMessage
             | undefined;
 
           if (foundMessage) {
@@ -230,7 +231,7 @@ export class Messages {
     content: AnyMessageContent,
     _isSystemMsg = true,
     options?: MiscMessageGenerationOptions
-  ): Promise<proto.WebMessageInfo | undefined> {
+  ): Promise<WAMessage | undefined> {
     return new Promise((resolve, reject) => {
       if (!sock) {
         return reject(
@@ -257,6 +258,23 @@ export class Messages {
   public static async bind(limit: number = 200): Promise<void> {
     this.limit = limit;
     await this.loadStore();
+
+    if (!this.memoryPressureBound) {
+      this.memoryPressureBound = true;
+      (process as NodeJS.EventEmitter).on("memoryPressure", () => {
+        const target = Math.floor(this.store.size / 2);
+        let removed = 0;
+        for (const key of this.store.keys()) {
+          if (removed >= target) break;
+          this.store.delete(key);
+          removed++;
+        }
+        generateLog(
+          { type: "warn", system: "MessageStore" },
+          `Memory pressure detected: trimmed ${removed} cached messages.`
+        );
+      });
+    }
 
     generateLog(
       { type: "info", system: "MessageStore" },
