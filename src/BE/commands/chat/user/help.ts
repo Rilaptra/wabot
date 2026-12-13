@@ -54,7 +54,7 @@ export default {
       const command =
         commands.get(commandName) ||
         Array.from(commands.values()).find((cmd) =>
-          cmd.aliases?.includes(commandName)
+          cmd.aliases?.includes(commandName),
         );
 
       if (!command) {

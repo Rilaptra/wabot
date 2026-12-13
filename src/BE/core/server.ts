@@ -60,11 +60,11 @@ export class Server {
       Server.isReady = true;
       generateLog(
         { type: "info", system: "Server" },
-        `Siap dan berjalan di ${chalk.yellow.bold(`http://localhost:${port}`)}`
+        `Siap dan berjalan di ${chalk.yellow.bold(`http://localhost:${port}`)}`,
       );
       generateLog(
         { type: "info", system: "Server" },
-        `Bot instance ${Server.botInstance ? "telah" : "belum"} terhubung.`
+        `Bot instance ${Server.botInstance ? "telah" : "belum"} terhubung.`,
       );
     });
   }
@@ -76,7 +76,7 @@ export class Server {
       { type: "info", system: "Server" },
       `Status bot diupdate -> connection: ${Server.botState.connection}, qr: ${
         Server.botState.qr ? "tersedia" : "tidak"
-      }`
+      }`,
     );
   }
 
@@ -94,7 +94,7 @@ export class Server {
       if (this.httpServer.listening) {
         generateLog(
           { type: "info", system: "Server" },
-          "Menghentikan server..."
+          "Menghentikan server...",
         );
         this.httpServer.close((err) => {
           if (err) {
@@ -104,7 +104,7 @@ export class Server {
           Server.isReady = false;
           generateLog(
             { type: "info", system: "Server" },
-            "Berhasil dihentikan."
+            "Berhasil dihentikan.",
           );
           resolve();
         });

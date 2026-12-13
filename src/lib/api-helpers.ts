@@ -11,7 +11,7 @@ import { JsonResponsePayload, Streamer } from "./types/index";
 export const JsonResponse = (
   res: Response,
   status: number,
-  payload: JsonResponsePayload
+  payload: JsonResponsePayload,
 ) => {
   return res.status(status).json(payload);
 };
@@ -35,7 +35,7 @@ export const StreamResponse = (res: Response): Streamer => {
     // Jangan coba menulis jika koneksi sudah ditutup
     if (res.writableEnded) {
       console.warn(
-        "StreamResponse: Percobaan menulis ke stream yang sudah ditutup."
+        "StreamResponse: Percobaan menulis ke stream yang sudah ditutup.",
       );
       return;
     }

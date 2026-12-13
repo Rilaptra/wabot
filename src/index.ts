@@ -19,12 +19,12 @@ async function main() {
   progressBar(3, 3, timestamp, { title: "Starting Server!" });
   generateLog(
     { type: "info", system: "main" },
-    chalk.green("Bot and Server started successfully!")
+    chalk.green("Bot and Server started successfully!"),
   );
   const shutdown = async (signal: string) => {
     generateLog(
       { type: "warn", system: "main" },
-      `Menerima sinyal ${signal}. Memulai graceful shutdown...`
+      `Menerima sinyal ${signal}. Memulai graceful shutdown...`,
     );
     try {
       await server.stop();
@@ -35,7 +35,7 @@ async function main() {
       generateLog(
         { type: "error", system: "main" },
         "Gagal melakukan graceful shutdown:",
-        err
+        err,
       );
       process.exit(1);
     }
@@ -49,7 +49,7 @@ main().catch((err) => {
   generateLog(
     { type: "error", system: "main" },
     "❌ Terjadi error fatal saat menjalankan aplikasi:",
-    err
+    err,
   );
   process.exit(1);
 });

@@ -41,7 +41,7 @@ export async function sendDiscordWebhook({
     } else {
       const responseText = await response.text();
       throw new Error(
-        `Failed to send Discord webhook. Status: ${response.status}. Response: ${responseText}`
+        `Failed to send Discord webhook. Status: ${response.status}. Response: ${responseText}`,
       );
     }
   } catch (error) {
@@ -49,7 +49,7 @@ export async function sendDiscordWebhook({
       { type: "error" },
       `Error sending Discord webhook: ${
         error instanceof Error ? error.message : String(error)
-      }`
+      }`,
     );
     throw error;
   }

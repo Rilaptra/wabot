@@ -6,7 +6,7 @@ export async function getRandomQuote(): Promise<Quote> {
 
     if (!response.ok) {
       throw new Error(
-        `Failed to fetch quote. API responded with status ${response.status} - ${response.statusText}`
+        `Failed to fetch quote. API responded with status ${response.status} - ${response.statusText}`,
       );
     }
 

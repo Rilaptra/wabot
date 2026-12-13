@@ -1,5 +1,9 @@
 import type { Request, Response } from "express";
-import type { ConnectionState, WAMessage, WASocket } from "@whiskeysockets/baileys";
+import type {
+  ConnectionState,
+  WAMessage,
+  WASocket,
+} from "@whiskeysockets/baileys";
 import type { ChalkInstance } from "chalk";
 
 export type BaileysSocket = WASocket & {
@@ -8,7 +12,7 @@ export type BaileysSocket = WASocket & {
   ready: boolean;
   requestPairingCode: (
     phoneNumber: string,
-    custom_pairing_code?: string
+    custom_pairing_code?: string,
   ) => Promise<string>;
 };
 
@@ -38,7 +42,7 @@ export interface ApiContext {
 export type ApiHandler = (
   req: Request,
   res: Response,
-  context: ApiContext
+  context: ApiContext,
 ) => Promise<void | Response<any, Record<string, any>>> | void;
 
 export interface RouteModule {
@@ -103,7 +107,7 @@ export interface MessageCommands {
     message: WAMessage,
     args: string[],
     chat: Chat,
-    messages: WAMessage[]
+    messages: WAMessage[],
   ) => Promise<void>;
 }
 

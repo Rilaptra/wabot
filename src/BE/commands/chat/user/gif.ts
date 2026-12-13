@@ -47,7 +47,7 @@ export default {
               text: "Failed to download from the provided URL. Please check the link.",
             },
             true,
-            { quoted: message }
+            { quoted: message },
           );
         }
       } else {
@@ -57,7 +57,7 @@ export default {
           inputBuffer = (await downloadMediaMessage(
             videoMessage,
             "buffer",
-            {}
+            {},
           )) as Buffer;
         } else {
           const stickerMessage = await findSticker(message);
@@ -66,14 +66,14 @@ export default {
             inputBuffer = (await downloadMediaMessage(
               stickerMessage,
               "buffer",
-              {}
+              {},
             )) as Buffer;
           } else if (stickerMessage) {
             return await Messages.send(
               chat.id,
               { text: "The replied sticker is not animated." },
               true,
-              { quoted: message }
+              { quoted: message },
             );
           }
         }
@@ -86,7 +86,7 @@ export default {
             text: `Please reply to a video/animated sticker or provide a valid video URL.\n\n*Usage:*\n${this.usage}`,
           },
           true,
-          { quoted: message }
+          { quoted: message },
         );
       }
 
@@ -106,7 +106,7 @@ export default {
           caption: "Here's your GIF! ✅",
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     } catch (error) {
       console.error("GIF command error:", error);
@@ -122,7 +122,7 @@ export default {
           text: errorMessage,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     }
   },

@@ -9,7 +9,12 @@ import {
 import { config } from "../../../core/config";
 
 type OutputFormat = "png" | "jpg" | "jpeg" | "webp";
-const SUPPORTED_FORMATS: readonly OutputFormat[] = ["png", "jpg", "jpeg", "webp"];
+const SUPPORTED_FORMATS: readonly OutputFormat[] = [
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
+];
 const MAX_IMAGE_PIXELS = 4096 * 4096;
 
 export default {
@@ -47,7 +52,7 @@ export default {
               text: "Failed to download from the provided URL. Please check the link.",
             },
             true,
-            { quoted: message }
+            { quoted: message },
           );
           return;
         }
@@ -60,14 +65,14 @@ export default {
           inputBuffer = (await downloadMediaMessage(
             imageMessage,
             "buffer",
-            {}
+            {},
           )) as Buffer;
         } else if (stickerMessage) {
           sourceName = "Sticker";
           inputBuffer = (await downloadMediaMessage(
             stickerMessage,
             "buffer",
-            {}
+            {},
           )) as Buffer;
         }
 
@@ -78,7 +83,7 @@ export default {
               text: `Please reply to an image/sticker or provide a valid image URL to convert.\n\n*Usage:*\n${this.usage}`,
             },
             true,
-            { quoted: message }
+            { quoted: message },
           );
           return;
         }
@@ -100,7 +105,7 @@ export default {
             text: `Unsupported format: *${outputFormat}*._\n> _Defaulting to PNG.`,
           },
           true,
-          { quoted: message }
+          { quoted: message },
         );
         outputFormat = "png";
       }
@@ -113,8 +118,8 @@ export default {
         outputFormat === "jpg" || outputFormat === "jpeg"
           ? await pipeline.jpeg({ quality: 90 }).buffer()
           : outputFormat === "webp"
-          ? await pipeline.webp({ quality: 90 }).buffer()
-          : await pipeline.png().buffer();
+            ? await pipeline.webp({ quality: 90 }).buffer()
+            : await pipeline.png().buffer();
 
       await Messages.send(
         chat.id,
@@ -123,7 +128,7 @@ export default {
           caption: `Here's the image in *${outputFormat.toUpperCase()}* format! ✅`,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     } catch (error) {
       console.error("Image command error:", error);
@@ -133,7 +138,7 @@ export default {
           text: "An error occurred while processing the image. It might be a corrupted file or an unsupported format (e.g., animated webp).",
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     }
   },

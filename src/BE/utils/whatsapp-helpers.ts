@@ -1,4 +1,8 @@
-import { type WAMessage, type proto, S_WHATSAPP_NET } from "@whiskeysockets/baileys";
+import {
+  type WAMessage,
+  type proto,
+  S_WHATSAPP_NET,
+} from "@whiskeysockets/baileys";
 
 export function isValidNumber(number: string): boolean {
   // Indonesian E.164 format (628 + 8 to 11 digits)
@@ -17,12 +21,12 @@ export function getJidFromNumber(number: string): string | undefined {
  * Mengambil konten pesan yang di-quote (dibalas) dari sebuah pesan.
  */
 export async function getQuotedMessage(
-  message: WAMessage
+  message: WAMessage,
 ): Promise<(WAMessage & { currentMessage?: WAMessage }) | null> {
   if (!message.message) return null;
   const messageContent = Object.values(message.message).find(
     (content) =>
-      !!content && typeof content === "object" && "contextInfo" in content
+      !!content && typeof content === "object" && "contextInfo" in content,
   );
 
   const contextInfo = (messageContent as { contextInfo?: proto.IContextInfo })
@@ -79,7 +83,7 @@ export async function downloadFromUrl(url: string): Promise<Buffer> {
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(
-      `Failed to download from URL (${response.status} ${response.statusText})`
+      `Failed to download from URL (${response.status} ${response.statusText})`,
     );
   }
   return Buffer.from(await response.arrayBuffer());
@@ -88,7 +92,9 @@ export async function downloadFromUrl(url: string): Promise<Buffer> {
 /**
  * Mencari stiker di pesan saat ini atau di pesan yang di-quote.
  */
-export async function findSticker(message: WAMessage): Promise<WAMessage | null> {
+export async function findSticker(
+  message: WAMessage,
+): Promise<WAMessage | null> {
   const check = (msg: WAMessage) => {
     if (msg.message?.stickerMessage) return msg;
     return null;

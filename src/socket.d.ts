@@ -7,6 +7,6 @@ export type BaileysSocket = WASocket & {
   ready: boolean;
   requestPairingCode: (
     phoneNumber: string,
-    custom_pairing_code?: string
+    custom_pairing_code?: string,
   ) => Promise<string>;
 };

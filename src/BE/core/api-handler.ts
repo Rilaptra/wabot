@@ -27,7 +27,7 @@ function pathToUrl(relativeFilePath: string): string {
 export async function registerApiRoutes(app: Express): Promise<void> {
   generateLog(
     { type: "info", system: "registerApiRoutes" },
-    "Mendaftarkan API routes..."
+    "Mendaftarkan API routes...",
   );
 
   const glob = new Bun.Glob("**/route.ts");
@@ -41,7 +41,7 @@ export async function registerApiRoutes(app: Express): Promise<void> {
     generateLog(
       { type: "warn", system: "registerApiRoutes" },
       `Direktori API tidak ditemukan di ${API_DIR}:`,
-      error
+      error,
     );
     return;
   }
@@ -49,7 +49,7 @@ export async function registerApiRoutes(app: Express): Promise<void> {
   if (routeFiles.length === 0) {
     generateLog(
       { type: "info", system: "registerApiRoutes" },
-      "Tidak ada API routes yang ditemukan."
+      "Tidak ada API routes yang ditemukan.",
     );
     return;
   }
@@ -72,7 +72,7 @@ export async function registerApiRoutes(app: Express): Promise<void> {
           try {
             generateLog(
               { type: "info", system: "registerApiRoutes" },
-              `[API] ${method.toUpperCase()} ${req.originalUrl}`
+              `[API] ${method.toUpperCase()} ${req.originalUrl}`,
             );
             const params: Record<string, string> = {};
             for (const [k, v] of Object.entries(req.params)) {
@@ -83,7 +83,7 @@ export async function registerApiRoutes(app: Express): Promise<void> {
               generateLog(
                 { type: "error", system: "registerApiRoutes" },
                 `Error pada handler ${method.toUpperCase()} ${url}:`,
-                err
+                err,
               );
               if (!res.headersSent) {
                 JsonResponse(res, 500, {
@@ -96,7 +96,7 @@ export async function registerApiRoutes(app: Express): Promise<void> {
             generateLog(
               { type: "error", system: "registerApiRoutes" },
               `Error sinkron pada ${method.toUpperCase()} ${url}:`,
-              err
+              err,
             );
             if (!res.headersSent) {
               JsonResponse(res, 500, {
@@ -109,20 +109,20 @@ export async function registerApiRoutes(app: Express): Promise<void> {
 
         generateLog(
           { type: "info", system: "registerApiRoutes" },
-          `Terdaftar: ${method.toUpperCase()} ${url}`
+          `Terdaftar: ${method.toUpperCase()} ${url}`,
         );
       }
     } catch (error) {
       generateLog(
         { type: "error", system: "registerApiRoutes" },
         `Gagal memuat route dari file: ${fullPath}`,
-        error
+        error,
       );
     }
   }
 
   generateLog(
     { type: "info", system: "registerApiRoutes" },
-    "Pendaftaran API routes selesai."
+    "Pendaftaran API routes selesai.",
   );
 }

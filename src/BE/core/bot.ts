@@ -21,7 +21,7 @@ export async function connectToWhatsApp(): Promise<BaileysSocket> {
 
   const logger = P({ level: "silent" }, P.destination("baileys.log"));
   const { state, saveCreds } = await useMultiFileAuthState(
-    "baileys_auth_session"
+    "baileys_auth_session",
   );
 
   sock = makeWASocket({
@@ -74,13 +74,13 @@ async function loadCommands(): Promise<void> {
 
     generateLog(
       { type: "info", system: "loadCommands" },
-      `Loaded ${counter.total} commands (${counter.group} group, ${counter.chat} chat).`
+      `Loaded ${counter.total} commands (${counter.group} group, ${counter.chat} chat).`,
     );
   } catch (error) {
     generateLog(
       { type: "error", system: "loadCommands" },
       "Error loading commands:",
-      error
+      error,
     );
   }
 }
@@ -96,13 +96,13 @@ async function loadEvents(): Promise<void> {
       try {
         const eventName = path.basename(
           file,
-          path.extname(file)
+          path.extname(file),
         ) as keyof BaileysEventMap;
 
         if (!baileysEvents.includes(eventName)) {
           generateLog(
             { type: "warn", system: "loadEvents" },
-            `Skipping unknown event: ${eventName}`
+            `Skipping unknown event: ${eventName}`,
           );
           continue;
         }
@@ -117,7 +117,7 @@ async function loadEvents(): Promise<void> {
         generateLog(
           { type: "error", system: "loadEvents" },
           `Failed to load event from ${file}:`,
-          error
+          error,
         );
       }
     }
@@ -125,13 +125,13 @@ async function loadEvents(): Promise<void> {
     generateLog(
       { type: "error", system: "loadEvents" },
       "Error scanning events directory:",
-      error
+      error,
     );
   }
 
   generateLog(
     { type: "info", system: "loadEvents" },
-    `Loaded ${loadedCount}/${totalFiles} events.`
+    `Loaded ${loadedCount}/${totalFiles} events.`,
   );
 }
 

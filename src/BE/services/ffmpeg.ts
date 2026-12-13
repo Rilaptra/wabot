@@ -26,7 +26,7 @@ export async function convertToGif(inputBuffer: Buffer): Promise<Buffer> {
     throw new Error(
       `Failed to spawn ffmpeg: ${
         err instanceof Error ? err.message : String(err)
-      }. Is ffmpeg installed and in your PATH?`
+      }. Is ffmpeg installed and in your PATH?`,
     );
   }
 
@@ -38,7 +38,9 @@ export async function convertToGif(inputBuffer: Buffer): Promise<Buffer> {
 
   if (exitCode !== 0) {
     console.error("ffmpeg stderr:", stderrText);
-    throw new Error(`ffmpeg process exited with code ${exitCode}: ${stderrText}`);
+    throw new Error(
+      `ffmpeg process exited with code ${exitCode}: ${stderrText}`,
+    );
   }
 
   return Buffer.from(stdoutBuf);

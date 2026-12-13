@@ -32,7 +32,10 @@ export class Messages {
   private static dbPath = path.join(process.cwd(), "messages.json");
   private static saveTimeout: ReturnType<typeof setTimeout> | null = null;
   private static memoryPressureBound = false;
-  public static pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>();
+  public static pendingDeletes = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
 
   private static sendQueue: SendTask[] = [];
   private static isQueueProcessing = false;
@@ -52,14 +55,14 @@ export class Messages {
     this.saveTimeout = setTimeout(async () => {
       try {
         const messagesToSave = Array.from(this.store.values()).map(
-          this.toMinimalMessage
+          this.toMinimalMessage,
         );
         await Bun.write(this.dbPath, JSON.stringify(messagesToSave));
       } catch (error) {
         generateLog(
           { type: "error", system: "MessageStore" },
           "Failed to save message store:",
-          error
+          error,
         );
       }
     }, 1000);
@@ -71,7 +74,7 @@ export class Messages {
       if (!(await file.exists())) {
         generateLog(
           { type: "info", system: "MessageStore" },
-          "messages.json not found. Starting fresh."
+          "messages.json not found. Starting fresh.",
         );
         return;
       }
@@ -85,13 +88,13 @@ export class Messages {
       }
       generateLog(
         { type: "info", system: "MessageStore" },
-        `Loaded ${this.store.size} messages from disk.`
+        `Loaded ${this.store.size} messages from disk.`,
       );
     } catch (error) {
       generateLog(
         { type: "error", system: "MessageStore" },
         "Failed to load message store:",
-        error
+        error,
       );
     }
   }
@@ -103,7 +106,7 @@ export class Messages {
 
     generateLog(
       { type: "warn", system: "MessageStore" },
-      `Message ${id} scheduled for deletion in 10s.`
+      `Message ${id} scheduled for deletion in 10s.`,
     );
 
     const timer = setTimeout(() => {
@@ -111,7 +114,7 @@ export class Messages {
       this.pendingDeletes.delete(id);
       generateLog(
         { type: "info", system: "MessageStore" },
-        `Message ${id} permanently deleted from store.`
+        `Message ${id} permanently deleted from store.`,
       );
       this.saveStore();
     }, 10000);
@@ -130,7 +133,7 @@ export class Messages {
       this.pendingDeletes.delete(id);
       generateLog(
         { type: "info", system: "MessageStore" },
-        `Deletion for message ${id} cancelled as it was re-added.`
+        `Deletion for message ${id} cancelled as it was re-added.`,
       );
     }
 
@@ -151,14 +154,13 @@ export class Messages {
         if (await file.exists()) {
           const messages = (await file.json()) as MinimalMessage[];
           foundMessage = messages.find((msg) => msg.key?.id === id) as
-            | WAMessage
-            | undefined;
+            WAMessage | undefined;
 
           if (foundMessage) {
             this.add(foundMessage);
             generateLog(
               { type: "info", system: "MessageStore" },
-              `Fetched message ${id} from disk.`
+              `Fetched message ${id} from disk.`,
             );
           }
         }
@@ -166,7 +168,7 @@ export class Messages {
         generateLog(
           { type: "error", system: "MessageStore" },
           `Error reading store for get(${id}):`,
-          error
+          error,
         );
       }
     }
@@ -174,7 +176,7 @@ export class Messages {
     if (foundMessage && this.pendingDeletes.has(id)) {
       generateLog(
         { type: "info", system: "MessageStore" },
-        `Access to message ${id} reset its deletion timer.`
+        `Access to message ${id} reset its deletion timer.`,
       );
       this.scheduleDelete(id);
     }
@@ -187,7 +189,7 @@ export class Messages {
     this.isQueueProcessing = true;
     generateLog(
       { type: "info", system: "MessageQueue" },
-      "Starting queue processing..."
+      "Starting queue processing...",
     );
 
     while (this.sendQueue.length > 0) {
@@ -198,7 +200,7 @@ export class Messages {
           const randomDelay = Math.floor(Math.random() * 201) + 100;
           generateLog(
             { type: "warn", system: "MessageQueue" },
-            `Queue is large (${this.sendQueue.length} items). Delaying for ${randomDelay}ms.`
+            `Queue is large (${this.sendQueue.length} items). Delaying for ${randomDelay}ms.`,
           );
           await Bun.sleep(randomDelay);
         }
@@ -206,14 +208,14 @@ export class Messages {
         const sentMsg = await sock.sendMessage(
           task.jid,
           task.content,
-          task.options
+          task.options,
         );
         task.resolve(sentMsg);
       } catch (error) {
         generateLog(
           { type: "error", system: "MessageQueue" },
           `Failed to send message to ${task.jid}:`,
-          error
+          error,
         );
         task.reject(error);
       }
@@ -222,7 +224,7 @@ export class Messages {
     this.isQueueProcessing = false;
     generateLog(
       { type: "info", system: "MessageQueue" },
-      "Queue processing finished."
+      "Queue processing finished.",
     );
   }
 
@@ -230,14 +232,14 @@ export class Messages {
     jid: string,
     content: AnyMessageContent,
     _isSystemMsg = true,
-    options?: MiscMessageGenerationOptions
+    options?: MiscMessageGenerationOptions,
   ): Promise<WAMessage | undefined> {
     return new Promise((resolve, reject) => {
       if (!sock) {
         return reject(
           new Error(
-            "MessageStore is not bound to a socket yet. Cannot send message."
-          )
+            "MessageStore is not bound to a socket yet. Cannot send message.",
+          ),
         );
       }
 
@@ -271,23 +273,23 @@ export class Messages {
         }
         generateLog(
           { type: "warn", system: "MessageStore" },
-          `Memory pressure detected: trimmed ${removed} cached messages.`
+          `Memory pressure detected: trimmed ${removed} cached messages.`,
         );
       });
     }
 
     generateLog(
       { type: "info", system: "MessageStore" },
-      `Store bound with limit: ${this.limit}.`
+      `Store bound with limit: ${this.limit}.`,
     );
 
     sock.ev.on("messages.upsert", ({ messages }) =>
-      messages.forEach((msg) => this.add(msg))
+      messages.forEach((msg) => this.add(msg)),
     );
     sock.ev.on("messaging-history.set", ({ messages }) => {
       generateLog(
         { type: "info", system: "MessageStore" },
-        `Syncing ${messages.length} historical messages.`
+        `Syncing ${messages.length} historical messages.`,
       );
       messages.forEach((msg) => this.add(msg));
     });
@@ -301,7 +303,7 @@ export class Messages {
 
     generateLog(
       { type: "success", system: "MessageStore" },
-      "Socket bound. Ready to handle sends and deletions gracefully."
+      "Socket bound. Ready to handle sends and deletions gracefully.",
     );
   }
 }

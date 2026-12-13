@@ -65,7 +65,7 @@ export default {
           sticker: stickerBuffer,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     } catch (error) {
       generateLog({ type: "error", system: "sticker" }, error);

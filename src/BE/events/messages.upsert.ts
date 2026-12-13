@@ -32,7 +32,9 @@ export default async function messageUpsert({
 
   if (chat.isStatus) return;
 
-  const sender = m.key.fromMe ? process.env.PHONE_NUMBER ?? "" : m.key.remoteJid;
+  const sender = m.key.fromMe
+    ? (process.env.PHONE_NUMBER ?? "")
+    : m.key.remoteJid;
 
   const content = extractMessageContent(m.message);
   if (!content) return;
@@ -47,7 +49,7 @@ export default async function messageUpsert({
 
   const { prefix, admins } = config;
   const usedPrefix = prefix.find((p) =>
-    new RegExp(`^${escapeRegex(p)}\\s?\\w+`).test(body)
+    new RegExp(`^${escapeRegex(p)}\\s?\\w+`).test(body),
   );
 
   if (!usedPrefix) return;
@@ -102,7 +104,7 @@ export default async function messageUpsert({
         eventName: "messages.upsert",
         system: "CommandExecution",
       },
-      `[${command.name}] executed by ${senderId} in ${chat.id}`
+      `[${command.name}] executed by ${senderId} in ${chat.id}`,
     );
     await sock.sendPresenceUpdate("paused", chat.id);
   } catch (error) {
@@ -113,7 +115,7 @@ export default async function messageUpsert({
         system: "CommandExecution",
       },
       `Error executing command [${command.name}]:`,
-      error
+      error,
     );
     await sock.sendMessage(chat.id, {
       text: `> _*Oops, terjadi error saat menjalankan command...*_`,

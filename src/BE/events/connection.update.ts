@@ -1,5 +1,8 @@
 import type { Boom } from "@hapi/boom";
-import { type BaileysEventMap, DisconnectReason } from "@whiskeysockets/baileys";
+import {
+  type BaileysEventMap,
+  DisconnectReason,
+} from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
 import { rmSync } from "node:fs";
 import { Server } from "../core/server";
@@ -19,7 +22,7 @@ export default async function connectionUpdate({
     generateLog(
       { type: "info", eventName: "connection.update" },
       "Scan this QR Code:\n",
-      qrCode
+      qrCode,
     );
     if (
       process.env.PHONE_NUMBER &&
@@ -28,31 +31,31 @@ export default async function connectionUpdate({
     ) {
       generateLog(
         { type: "info", eventName: "connection.update" },
-        "New session detected. clearing messages data..."
+        "New session detected. clearing messages data...",
       );
       progressBar(0, 1, Date.now(), { title: "Clearing messages data..." });
       await Bun.write("./messages.json", "[]");
       progressBar(1, 1, Date.now(), { title: "Clearing messages data..." });
       generateLog(
         { type: "info", eventName: "connection.update" },
-        "Messages data cleared."
+        "Messages data cleared.",
       );
       try {
         const phoneNumber = process.env.PHONE_NUMBER;
         generateLog(
           { type: "info", eventName: "connection.update" },
-          `Requesting pairing code for ${phoneNumber}...`
+          `Requesting pairing code for ${phoneNumber}...`,
         );
         const code = await sock.requestPairingCode(phoneNumber, "SIPILDEV");
         generateLog(
           { type: "info", eventName: "connection.update" },
-          `Your Pairing code: ${code}`
+          `Your Pairing code: ${code}`,
         );
       } catch (error) {
         generateLog(
           { type: "error", eventName: "connection.update" },
           "Failed to request pairing code:",
-          error
+          error,
         );
       }
     }
@@ -71,18 +74,18 @@ export default async function connectionUpdate({
     generateLog(
       { type: "warn", eventName: "connection.update" },
       "Connection closed. Reason:",
-      reason
+      reason,
     );
 
     generateLog(
       { type: "warn", eventName: "connection.update" },
-      `Connection closed due to: ${lastDisconnect?.error}, reconnecting: ${shouldReconnect}`
+      `Connection closed due to: ${lastDisconnect?.error}, reconnecting: ${shouldReconnect}`,
     );
 
     if (reason === 405) {
       generateLog(
         { type: "warn", eventName: "connection.update" },
-        "Deleting baileys_auth_session..."
+        "Deleting baileys_auth_session...",
       );
       rmSync("./baileys_auth_session", { recursive: true, force: true });
     }
@@ -93,7 +96,7 @@ export default async function connectionUpdate({
       generateLog(
         { type: "error", eventName: "connection.update" },
         "Connection closed. You are logged out and will not be reconnected.",
-        "Clearing credentials and messages..."
+        "Clearing credentials and messages...",
       );
       progressBar(0, 2, Date.now(), { title: "Clearing credentials..." });
       rmSync("./baileys_auth_session", { recursive: true, force: true });
@@ -107,7 +110,7 @@ export default async function connectionUpdate({
   if (connection === "open") {
     generateLog(
       { type: "success", eventName: "connection.update" },
-      "Connection opened successfully."
+      "Connection opened successfully.",
     );
     sock.ready = true;
   }

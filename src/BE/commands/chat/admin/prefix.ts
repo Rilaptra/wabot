@@ -14,7 +14,7 @@ export default {
     if (args.length === 0) {
       await Messages.send(chat.id, {
         text: `Prefix saat ini adalah: \`*${config.prefix.join(
-          ", "
+          ", ",
         )}\`\nGunakan: ${config.prefix[0]}prefix <new_prefix>`,
       });
       return;
