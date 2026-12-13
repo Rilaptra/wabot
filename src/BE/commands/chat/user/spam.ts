@@ -1,4 +1,4 @@
-import { MessageCommands } from "../../../../lib/types";
+import type { MessageCommands } from "../../../../lib/types";
 import { Messages } from "../../../services/message-store";
 
 export default {
@@ -6,11 +6,21 @@ export default {
   description: "spam command.",
   usage: "spam <amount> [message]",
   async execute(message, args, chat) {
-    const [amount, msg] = args;
-    if (parseInt(amount) > 100)
-      return await Messages.send(chat.id, { text: "spam too much." });
+    const [amount, ...rest] = args;
+    const count = parseInt(amount, 10);
+    const msg = rest.join(" ");
 
-    for (let i = 0; i < parseInt(amount); i++) {
+    if (Number.isNaN(count) || count <= 0) {
+      await Messages.send(chat.id, { text: "Please provide a valid amount." });
+      return;
+    }
+
+    if (count > 100) {
+      await Messages.send(chat.id, { text: "spam too much." });
+      return;
+    }
+
+    for (let i = 0; i < count; i++) {
       await Messages.send(chat.id, {
         text: msg || `Spam from \`${message.key.participant || "me"}\`!`,
       });

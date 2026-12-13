@@ -1,9 +1,5 @@
-import axios from "axios";
-import * as dotenv from "dotenv";
-import { DiscordEmbed } from "../../lib/types"; // Assuming interfaces.ts will be merged into src/lib/types/index.ts
-import { generateLog } from "../utils/logger"; // New path for generateLog
-
-dotenv.config();
+import type { DiscordEmbed } from "../../lib/types";
+import { generateLog } from "../utils/logger";
 
 export async function sendDiscordWebhook({
   message = "",
@@ -18,6 +14,12 @@ export async function sendDiscordWebhook({
     if (!embeds && !message) {
       throw new Error("No message or embeds provided.");
     }
+
+    const targetUrl = webhookUrl || process.env.DISCORD_WEBHOOK_URL;
+    if (!targetUrl) {
+      throw new Error("No Discord webhook URL provided.");
+    }
+
     const payload: { content: string; embeds?: DiscordEmbed[] } = {
       content: message,
     };
@@ -26,49 +28,29 @@ export async function sendDiscordWebhook({
       payload.embeds = embeds;
     }
 
-    if (!process.env.DISCORD_WEBHOOK_URL) {
-      throw new Error("No Discord webhook URL provided.");
-    }
+    const response = await fetch(targetUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
 
-    const response = await axios.post(
-      webhookUrl || process.env.DISCORD_WEBHOOK_URL,
-      payload,
-      {
-        headers: {
-          "Content-Type": "application/json",
-        },
-      }
-    );
-
-    // Discord Webhooks typically return 204 No Content on success
-    if (response.status === 204) {
+    if (response.status === 204 || response.ok) {
       generateLog({ type: "success" }, "Discord webhook sent successfully.");
     } else {
+      const responseText = await response.text();
       throw new Error(
-        `Failed to send Discord webhook. Status: ${
-          response.status
-        }. Response: ${JSON.stringify(response.data)}`
+        `Failed to send Discord webhook. Status: ${response.status}. Response: ${responseText}`
       );
     }
   } catch (error) {
-    if (axios.isAxiosError(error)) {
-      generateLog(
-        { type: "error" },
-        `Error sending Discord webhook: ${error.message}`
-      );
-      if (error.response) {
-        generateLog({ type: "error" }, `Status: ${error.response.status}`);
-        generateLog(
-          { type: "error" },
-          `Data: ${JSON.stringify(error.response.data)}`
-        );
-      }
-    } else {
-      generateLog(
-        { type: "error" },
-        `An unexpected error occurred while sending Discord webhook: ${error}`
-      );
-    }
-    throw error; // Re-throw to allow caller to handle it
+    generateLog(
+      { type: "error" },
+      `Error sending Discord webhook: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    throw error;
   }
 }

@@ -1,36 +1,35 @@
 {
   "name": "wabot",
   "version": "1.0.0",
-  "description": "",
+  "description": "WhatsApp Bot optimized for Bun runtime",
   "license": "ISC",
   "author": "Erzy.sh",
-  "main": "dist/src/index.js",
-  "type": "commonjs",
+  "main": "src/index.ts",
+  "type": "module",
+  "engines": {
+    "bun": ">=1.1.0 <=1.4.5"
+  },
   "scripts": {
-    "start": "tsc && node dist/src/index.js",
-    "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
-    "p": "node create-prompt.js && code prompt.md"
+    "start": "bun run src/index.ts",
+    "dev": "bun --watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "p": "bun run create-prompt.js && code prompt.md"
   },
   "dependencies": {
     "@hapi/boom": "^10.0.1",
-    "@whiskeysockets/baileys": "github:r-serex/Baileys",
-    "axios": "^1.9.0",
+    "@whiskeysockets/baileys": "^6.7.18",
     "chalk": "^5.4.1",
-    "dotenv": "^16.5.0",
     "express": "^5.1.0",
-    "fast-glob": "^3.3.3",
-    "fs": "^0.0.1-security",
     "helmet": "^8.1.0",
-    "open": "^10.1.2",
     "pino": "^9.7.0",
     "qrcode": "^1.5.4",
+    "sharp": "^0.33.5",
     "wa-sticker-formatter": "^4.4.4"
   },
   "devDependencies": {
+    "@types/bun": "^1.2.0",
     "@types/express": "^5.0.3",
     "@types/qrcode": "^1.5.5",
-    "@types/supertest": "^6.0.3",
-    "ts-node-dev": "^2.0.0",
     "typescript": "^5.8.3"
   }
 }

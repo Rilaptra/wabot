@@ -1,40 +1,31 @@
-import axios from "axios";
-import { Quote, QuoteResponse } from "../../lib/types"; // Assuming interfaces.ts will be merged into src/lib/types/index.ts
+import type { Quote, QuoteResponse } from "../../lib/types";
 
 export async function getRandomQuote(): Promise<Quote> {
   try {
-    const response = await axios.get<QuoteResponse>(
-      "https://api.quotable.io/random"
-    );
-    if (response.data && response.data.content && response.data.author) {
-      return {
-        quote: response.data.content,
-        author: response.data.author,
-      };
-    } else {
-      throw new Error("Invalid quote data received from API.");
-    }
-  } catch (error: any) {
-    if (axios.isAxiosError(error)) {
-      console.error("Axios error fetching quote:", error.message);
-      if (error.response) {
-        throw new Error(
-          `Failed to fetch quote. API responded with status ${error.response.status} - ${error.response.statusText}`
-        );
-      } else if (error.request) {
-        throw new Error(
-          "Failed to fetch quote. No response received from API."
-        );
-      } else {
-        throw new Error(`Failed to fetch quote: ${error.message}`);
-      }
-    } else {
-      console.error("Unexpected error fetching quote:", error.message);
+    const response = await fetch("https://api.quotable.io/random");
+
+    if (!response.ok) {
       throw new Error(
-        `Failed to fetch quote: ${
-          error.message || "An unknown error occurred."
-        }`
+        `Failed to fetch quote. API responded with status ${response.status} - ${response.statusText}`
       );
     }
+
+    const data = (await response.json()) as QuoteResponse;
+    if (data && data.content && data.author) {
+      return {
+        quote: data.content,
+        author: data.author,
+      };
+    }
+
+    throw new Error("Invalid quote data received from API.");
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : "An unknown error occurred.";
+    console.error("Error fetching quote:", message);
+    if (message.startsWith("Failed to fetch quote")) {
+      throw error;
+    }
+    throw new Error(`Failed to fetch quote: ${message}`);
   }
 }

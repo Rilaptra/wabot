@@ -1,13 +1,16 @@
 import chalk from "chalk";
-import { CallableWithSingleStringArg } from "../../lib/types"; // Assuming types.ts will be merged into src/lib/types/index.ts
+import type { CallableWithSingleStringArg } from "../../lib/types";
+
+const timeFormatter = new Intl.DateTimeFormat("en-US", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Jakarta",
+});
 
 /**
  * Logs a message to the console with a specific type and optional event name.
- *
- * @param {Object} options - The options for logging the message.
- * @param {string} options.type - The type of log message, which can be "info", "error", "warn", "success", or "debug".
- * @param {string} [options.eventName] - An optional event name to include in the log.
- * @param {...any} message - The message(s) to log.
  */
 export function generateLog(
   {
@@ -19,50 +22,32 @@ export function generateLog(
     eventName?: string;
     system?: string;
   },
-  ...message: any[]
+  ...message: unknown[]
 ) {
-  const logContent = {
-    type: "",
-    eventName: "",
-    system: "",
-    message: "",
-  };
-
   const colorForType: CallableWithSingleStringArg =
-    type == "info"
+    type === "info"
       ? "cyan"
-      : type == "error"
+      : type === "error"
       ? "red"
-      : type == "warn"
+      : type === "warn"
       ? "yellow"
       : "green";
 
-  logContent.type = `[${chalk[colorForType](type.toUpperCase())}] ${chalk.gray(
-    chalk.gray(
-      new Intl.DateTimeFormat("en-US", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23",
-        timeZone: "Asia/Jakarta",
-      }).format(new Date())
-    )
+  const formattedType = `[${chalk[colorForType](type.toUpperCase())}] ${chalk.gray(
+    timeFormatter.format(new Date())
   )}`;
-  logContent.eventName = eventName ? `${chalk.green.bold(eventName)}` : "";
-  logContent.system = system ? `${chalk.magenta.bold(system)}` : "";
+  const formattedEventName = eventName ? chalk.green.bold(eventName) : "";
+  const formattedSystem = system ? chalk.magenta.bold(system) : "";
+
   console.log(
-    logContent.type,
-    logContent.eventName || logContent.system || message.shift(),
+    formattedType,
+    formattedEventName || formattedSystem || message.shift(),
     ...message
   );
 }
 
 /**
  * Menampilkan progress bar yang dioptimalkan di terminal.
- * @param current - Nilai saat ini.
- * @param total - Nilai total untuk mencapai 100%.
- * @param timestamp - Waktu mulai proses (misal, Date.now() saat mulai).
- * @param options - Opsi tambahan seperti panjang bar dan judul.
  */
 export function progressBar(
   current: number,
@@ -72,7 +57,7 @@ export function progressBar(
 ) {
   const { length = 25, title = "Task" } = options;
   const elapsedMs = Date.now() - timestamp;
-  const progress = Math.min(1, current / total);
+  const progress = Math.min(1, total > 0 ? current / total : 1);
 
   const filledLength = Math.round(length * progress);
   const emptyLength = length - filledLength;
