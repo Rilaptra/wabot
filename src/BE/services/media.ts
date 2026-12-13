@@ -163,8 +163,50 @@ export async function videoToAnimatedSticker(
 }
 
 /**
- * Video -> Sound-enabled sticker bundle:
- * Produces an animated WebP sticker AND (when audio exists) an OGG Opus audio clip + 512x512 square MP4 with sound.
+ * Gets media duration in whole seconds via ffprobe (clamped to maxSeconds).
+ */
+export async function getMediaDurationSeconds(
+  inputBuffer: Buffer,
+  maxSeconds = 7
+): Promise<number> {
+  const id = crypto.randomUUID().slice(0, 10);
+  const inputPath = path.join(os.tmpdir(), `wabot-dur-${id}.bin`);
+  await Bun.write(inputPath, inputBuffer);
+  try {
+    const proc = Bun.spawn(
+      [
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        inputPath,
+      ],
+      { stdout: "pipe", stderr: "pipe" }
+    );
+    const [stdout, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      proc.exited,
+    ]);
+    if (code === 0) {
+      const parsed = parseFloat(stdout.trim());
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return Math.max(1, Math.min(maxSeconds, Math.round(parsed)));
+      }
+    }
+    return maxSeconds;
+  } catch {
+    return maxSeconds;
+  } finally {
+    rmSync(inputPath, { force: true });
+  }
+}
+
+/**
+ * Video -> Native WhatsApp Sound Sticker bundle:
+ * Produces a 512x512 animated WebP sticker + OGG Opus audio + duration (for audioStickerMessage).
  */
 export async function videoToSoundSticker(
   inputBuffer: Buffer,
@@ -177,49 +219,21 @@ export async function videoToSoundSticker(
 ): Promise<{
   sticker: Buffer;
   audio: Buffer | null;
-  squareVideo: Buffer | null;
+  seconds: number;
 }> {
   const maxSeconds = options.maxSeconds ?? 7;
-  const [sticker, audioPresent] = await Promise.all([
+  const [sticker, audioPresent, seconds] = await Promise.all([
     videoToAnimatedSticker(inputBuffer, options),
     hasAudioStream(inputBuffer),
+    getMediaDurationSeconds(inputBuffer, maxSeconds),
   ]);
 
   if (!audioPresent) {
-    return { sticker, audio: null, squareVideo: null };
+    return { sticker, audio: null, seconds: 0 };
   }
 
-  const vf = options.crop
-    ? "scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512"
-    : "scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=black";
-
-  const [audio, squareVideo] = await Promise.all([
-    extractAudio(inputBuffer, { asVoiceNote: true, maxSeconds }),
-    withTempFiles(inputBuffer, "mp4", "mp4", async (inPath, outPath) => {
-      await runFfmpeg([
-        "-i",
-        inPath,
-        "-t",
-        String(maxSeconds),
-        "-vf",
-        vf,
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "96k",
-        "-movflags",
-        "+faststart",
-        outPath,
-      ]);
-      return Buffer.from(await Bun.file(outPath).arrayBuffer());
-    }),
-  ]);
-
-  return { sticker, audio, squareVideo };
+  const audio = await extractAudio(inputBuffer, { asVoiceNote: true, maxSeconds });
+  return { sticker, audio, seconds };
 }
 
 /**

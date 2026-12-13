@@ -1,5 +1,11 @@
-import { downloadMediaMessage } from "@whiskeysockets/baileys";
+import {
+  downloadMediaMessage,
+  generateWAMessageFromContent,
+  prepareWAMessageMedia,
+  proto,
+} from "@whiskeysockets/baileys";
 import type { MessageCommands } from "../../../../lib/types";
+import { sock } from "../../../core/bot";
 import { config } from "../../../core/config";
 import { Messages } from "../../../services/message-store";
 import {
@@ -106,27 +112,63 @@ export default {
             crop,
           });
 
-          await Messages.send(
-            chat.id,
-            { sticker: bundle.sticker },
-            true,
-            { quoted: message }
-          );
-
           if (bundle.audio) {
+            const [stickerMedia, audioMedia] = await Promise.all([
+              prepareWAMessageMedia(
+                { sticker: bundle.sticker, isAnimated: true },
+                { upload: sock.waUploadToServer }
+              ),
+              prepareWAMessageMedia(
+                {
+                  audio: bundle.audio,
+                  mimetype: "audio/ogg; codecs=opus",
+                  ptt: false,
+                  seconds: bundle.seconds,
+                },
+                { upload: sock.waUploadToServer }
+              ),
+            ]);
+
+            const audioMsg = audioMedia.audioMessage;
+            if (audioMsg) {
+              audioMsg.ptt = undefined;
+              if (!audioMsg.seconds && bundle.seconds) {
+                audioMsg.seconds = bundle.seconds;
+              }
+            }
+
+            const waMsg = generateWAMessageFromContent(
+              chat.id,
+              proto.Message.create({
+                audioStickerMessage: {
+                  message: {
+                    stickerMessage: {
+                      ...stickerMedia.stickerMessage,
+                      isAnimated: true,
+                      emojis: "🔊",
+                      audioMessage: audioMsg,
+                    },
+                  },
+                },
+              }),
+              {
+                userJid: sock.user?.id || "",
+                quoted: message,
+              }
+            );
+
+            await sock.relayMessage(chat.id, waMsg.message!, {
+              messageId: waMsg.key.id!,
+            });
+          } else {
             await Messages.send(
               chat.id,
-              {
-                audio: bundle.audio,
-                mimetype: "audio/ogg; codecs=opus",
-                ptt: true,
-              },
+              { sticker: bundle.sticker },
               true,
               { quoted: message }
             );
-          } else {
             await Messages.send(chat.id, {
-              text: "> _Video tidak memiliki track audio, stiker animasi tetap dikirim._",
+              text: "> _Video tidak memiliki track audio, stiker animasi biasa tetap dikirim._",
             });
           }
         } else {

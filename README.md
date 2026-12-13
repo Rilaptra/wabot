@@ -70,7 +70,7 @@ Prefix default: `.`, `!`, `/` (bisa diubah lewat `config.json`, tab **Config** d
 | `.toaudio` | `mp3`, `vn`, `ptt`, `tomp3` | Ekstrak audio MP3 atau Voice Note dari video | `.toaudio`, `.toaudio --vn` |
 | `.qr` | `qrcode`, `makeqr` | Buat gambar QR Code dari teks/URL | `.qr https://github.com/Rilaptra/wabot` |
 
-> **Catatan soal `.s --sound`**: Format *Sound Sticker* native WhatsApp (beta Android) belum tersedia di proto `@whiskeysockets/baileys@7.2.1`, sehingga flag `--sound` mengirim stiker animasi WebP berpasangan dengan klip audio OGG Opus (`ptt: true`) hasil ekstrak videonya.
+> **Native Sound Sticker (`.s sound`)**: Menggunakan format native WhatsApp `audioStickerMessage` (`stickerMessage` WebP animasi + `audioMessage` OGG Opus tertanam di dalam 1 stiker bersuara).
 
 ### Utilitas & Grup
 
