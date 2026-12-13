@@ -83,10 +83,18 @@ export interface Chat {
   isStatus: boolean;
 }
 
+export interface CommandOptionHelp {
+  flag: string;
+  desc: string;
+}
+
 export interface MessageCommands {
   name: string;
   description: string;
   usage?: string;
+  options?: CommandOptionHelp[];
+  examples?: string[];
+  notes?: string[];
   isAdminCommand?: boolean;
   category?: ["group" | "chat", ("group" | "chat")?];
   aliases?: string[];

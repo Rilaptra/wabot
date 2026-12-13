@@ -5,6 +5,7 @@ import chalk from "chalk";
 import {
   flushRemoteAuthState,
   pullRemoteAuthState,
+  pullRemoteBotConfig,
   setOnFencedOut,
 } from "./BE/core/auth-sync";
 import { connectToWhatsApp } from "./BE/core/bot";
@@ -44,6 +45,7 @@ async function main() {
 
   progressBar(1, 3, timestamp, { title: "Syncing Auth & Connecting WhatsApp" });
   await pullRemoteAuthState();
+  await pullRemoteBotConfig();
   const botInstance = await connectToWhatsApp();
 
   progressBar(3, 3, timestamp, { title: "Wabot v2 Ready!" });

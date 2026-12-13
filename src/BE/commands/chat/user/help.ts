@@ -1,14 +1,164 @@
-import type { MessageCommands } from "../../../../lib/types";
+import type { CommandOptionHelp, MessageCommands } from "../../../../lib/types";
 import { sock } from "../../../core/bot";
 import { config } from "../../../core/config";
 import { Messages } from "../../../services/message-store";
 
+interface CommandGuide {
+  summary: string;
+  options?: CommandOptionHelp[];
+  examples?: string[];
+  notes?: string[];
+}
+
+const COMMAND_GUIDES: Record<string, CommandGuide> = {
+  sticker: {
+    summary: "Buat stiker statis, animasi, atau Native Sound Sticker dari gambar/video/URL.",
+    options: [
+      { flag: "crop / --crop / -c", desc: "Potong tengah (1:1 square) agar penuh tanpa ruang kosong." },
+      { flag: "sound / --sound / audio / -a", desc: "Pertahankan audio video sebagai Native WhatsApp Sound Sticker (🔊)." },
+      { flag: "| Pack | Author", desc: "Kustomisasi nama pack & author EXIF stiker." },
+      { flag: "<URL>", desc: "Unduh gambar/video langsung dari tautan jika tidak melampirkan media." },
+    ],
+    examples: [
+      "{p}s (kirim/reply gambar atau video)",
+      "{p}s crop | Meme | Sheva",
+      "{p}s sound (reply video untuk jadi Sound Sticker bersuara)",
+      "{p}s crop sound | Kocak | Erzy",
+    ],
+    notes: [
+      "Durasi video otomatis disesuaikan (maks ~7 detik agar ringan).",
+      "Bisa juga pakai alias {p}soundsticker untuk langsung mengaktifkan mode suara.",
+    ],
+  },
+  mix: {
+    summary: "Gabungkan gambar/video/stiker dengan audio custom (MP3/VN/video) jadi MP4 atau Sound Sticker.",
+    options: [
+      { flag: "sticker / s / --sticker", desc: "Output sebagai Native Sound Sticker (🔊) alih-alih video MP4." },
+      { flag: "crop / --crop / -c", desc: "Potong tengah 1:1 (khusus saat mode sticker)." },
+      { flag: "| Pack | Author", desc: "Atur nama pack & author EXIF jika output berupa Sound Sticker." },
+      { flag: "cancel / batal", desc: "Batalkan sesi mix yang sedang menunggu langkah ke-2." },
+    ],
+    examples: [
+      "Langkah 1: Reply gambar/video/stiker dengan `{p}mix` (atau `{p}mix sticker crop`)",
+      "Langkah 2: Reply VN / file MP3 / video bersuara dengan `{p}mix`",
+      "Atau dibalik: reply audio dulu, lalu reply visualnya.",
+      "`{p}mix cancel` untuk membatalkan sesi pending.",
+    ],
+    notes: [
+      "Sesi pending otomatis hangus setelah 5 menit.",
+      "Mode video menghasilkan MP4 full resolusi; mode sticker otomatis di-encode ke WebP + OGG Opus.",
+    ],
+  },
+  tovid: {
+    summary: "Ubah stiker animasi atau Sound Sticker kembali menjadi video MP4 (audio ikut terjaga!).",
+    options: [
+      { flag: "(reply stiker)", desc: "Wajib reply pesan stiker animasi atau Sound Sticker." },
+    ],
+    examples: ["{p}tovid (reply stiker animasi atau Sound Sticker)"],
+    notes: ["Jika stiker punya suara (Sound Sticker), audionya otomatis digabung ke MP4."],
+  },
+  toimg: {
+    summary: "Ubah stiker statis menjadi gambar PNG kualitas penuh.",
+    options: [{ flag: "(reply stiker)", desc: "Reply pesan stiker yang ingin diubah ke gambar." }],
+    examples: ["{p}toimg (reply stiker)"],
+  },
+  toaudio: {
+    summary: "Ekstrak audio MP3 dari video atau Sound Sticker.",
+    options: [
+      { flag: "(reply video/stiker)", desc: "Reply video atau Sound Sticker untuk diambil suaranya." },
+    ],
+    examples: ["{p}toaudio (reply video)", "{p}mp3 (reply video)"],
+  },
+  steal: {
+    summary: "Ganti nama Pack & Author (EXIF) dari stiker yang sudah ada.",
+    options: [
+      { flag: "<Pack> | <Author>", desc: "Pisahkan nama pack dan author dengan tanda `|`." },
+    ],
+    examples: [
+      "{p}steal Pack Baru | Sheva (reply stiker)",
+      "{p}wm Koleksi Ku | Erzy (reply stiker)",
+    ],
+  },
+  qr: {
+    summary: "Generate gambar QR Code dari teks atau tautan.",
+    options: [{ flag: "<teks/URL>", desc: "Teks atau link yang ingin dijadikan QR Code." }],
+    examples: ["{p}qr https://erzysh.vercel.app", "{p}qr Halo dunia!"],
+  },
+  fetch: {
+    summary: "Ambil data HTTP GET dari sebuah URL (JSON/teks/gambar) untuk inspeksi cepat.",
+    options: [{ flag: "<URL>", desc: "URL lengkap diawali http:// atau https://." }],
+    examples: ["{p}fetch https://api.github.com/zen"],
+  },
+  quote: {
+    summary: "Kirim kutipan acak yang inspiratif.",
+    examples: ["{p}quote"],
+  },
+  ping: {
+    summary: "Cek latensi respon bot, uptime, RAM, dan versi Bun.",
+    examples: ["{p}ping"],
+  },
+  groupinfo: {
+    summary: "Tampilkan info lengkap grup (nama, jumlah anggota, admin, deskripsi).",
+    examples: ["{p}groupinfo (di dalam grup)"],
+  },
+  tagall: {
+    summary: "Mention semua anggota grup sekaligus (khusus di grup).",
+    options: [{ flag: "[pesan]", desc: "Pesan pengumuman opsional di atas daftar mention." }],
+    examples: ["{p}tagall Rapat dimulai 10 menit lagi!"],
+  },
+  spam: {
+    summary: "Kirim pesan berulang sejumlah tertentu (dibatasi aman).",
+    options: [
+      { flag: "<jumlah> <teks>", desc: "Jumlah pengulangan diikuti teks pesan." },
+    ],
+    examples: ["{p}spam 3 Halo!"],
+  },
+  admin: {
+    summary: "Kelola daftar admin bot langsung dari chat WhatsApp.",
+    options: [
+      { flag: "list", desc: "Lihat daftar nomor admin saat ini." },
+      { flag: "add <nomor/@mention>", desc: "Tambah nomor/pengguna menjadi admin bot." },
+      { flag: "remove <nomor/@mention>", desc: "Hapus nomor/pengguna dari daftar admin." },
+    ],
+    examples: ["{p}admin list", "{p}admin add 6281234567890", "{p}admin remove 6281234567890"],
+  },
+  prefix: {
+    summary: "Lihat atau ubah simbol prefix command bot secara langsung.",
+    options: [
+      { flag: "list", desc: "Tampilkan semua prefix yang aktif." },
+      { flag: "add <simbol>", desc: "Tambah prefix baru (misal `!` atau `/`)." },
+      { flag: "remove <simbol>", desc: "Hapus prefix yang tidak dipakai." },
+    ],
+    examples: ["{p}prefix list", "{p}prefix add !", "{p}prefix remove !"],
+  },
+  dbstats: {
+    summary: "Tampilkan statistik database SQLite (`wabot.sqlite`), jumlah pesan, auth keys, & command populer.",
+    examples: ["{p}dbstats"],
+  },
+  eval: {
+    summary: "Jalankan ekspresi JavaScript/TypeScript secara langsung untuk debugging admin.",
+    options: [{ flag: "<kode>", desc: "Ekspresi JS/TS yang dieksekusi di konteks bot." }],
+    examples: ["{p}eval 2 + 2", "{p}eval process.uptime()"],
+  },
+  inspect: {
+    summary: "Inspeksi struktur JSON mentah dari pesan yang di-reply (untuk debugging Baileys).",
+    examples: ["{p}inspect (reply pesan apapun)"],
+  },
+  help: {
+    summary: "Menampilkan daftar seluruh command atau panduan detail lengkap suatu command.",
+    options: [
+      { flag: "[nama_command]", desc: "Nama atau alias command untuk melihat opsi, flag, & contoh." },
+    ],
+    examples: ["{p}help", "{p}help sticker", "{p}help mix"],
+  },
+};
+
 export default {
   name: "help",
-  description: "Menampilkan daftar command atau info detail dari sebuah command.",
+  description: "Menampilkan daftar command beserta ringkasan atau panduan lengkap (opsi, flag, contoh) untuk command tertentu.",
   aliases: ["menu", "h"],
   category: ["chat", "group"],
-  usage: "help [command_name]",
+  usage: "help [nama_command]",
 
   async execute(_message, args, chat) {
     const p = config.prefix[0] || ".";
@@ -16,7 +166,7 @@ export default {
 
     if (args.length === 0) {
       const mediaNames = new Set(["sticker", "toimg", "tovid", "steal", "toaudio", "mix", "qr"]);
-      const groups: Record<string, string[]> = {
+      const groups: Record<string, MessageCommands[]> = {
         "🎨 Media & Stiker": [],
         "🧰 Utilitas & Grup": [],
         "🔑 Admin Only": [],
@@ -28,54 +178,89 @@ export default {
         seen.add(cmd.name);
 
         if (cmd.isAdminCommand) {
-          groups["🔑 Admin Only"].push(cmd.name);
+          groups["🔑 Admin Only"].push(cmd);
         } else if (mediaNames.has(cmd.name)) {
-          groups["🎨 Media & Stiker"].push(cmd.name);
+          groups["🎨 Media & Stiker"].push(cmd);
         } else {
-          groups["🧰 Utilitas & Grup"].push(cmd.name);
+          groups["🧰 Utilitas & Grup"].push(cmd);
         }
       }
 
-      let helpText = `*🤖 Wabot v2 — Bun v${Bun.version}*\n\n`;
+      let helpText = `*🤖 Wabot v2 — Panduan Command*\n`;
+      helpText += `_Prefix aktif:_ \`${config.prefix.join("`, `")}\`  |  _Bun v${Bun.version}_\n\n`;
+
       for (const [label, list] of Object.entries(groups)) {
         if (list.length === 0) continue;
-        list.sort();
-        helpText += `┌─「 *${label}* 」\n`;
-        helpText += `│ \`${list.map((c) => `${p}${c}`).join("`  `")}\`\n`;
-        helpText += `└─\n\n`;
+        list.sort((a, b) => a.name.localeCompare(b.name));
+        helpText += `╭─「 *${label}* 」\n`;
+        for (const cmd of list) {
+          const guide = COMMAND_GUIDES[cmd.name];
+          const shortDesc = guide?.summary || cmd.description;
+          const aliasTag = cmd.aliases?.length ? ` _(${cmd.aliases.slice(0, 2).join(", ")})_` : "";
+          helpText += `├ \`${p}${cmd.name}\`${aliasTag}\n`;
+          helpText += `│   ↳ ${shortDesc}\n`;
+        }
+        helpText += `╰─\n\n`;
       }
 
-      helpText += `_Ketik \`${p}help <nama_command>\` untuk melihat detail & cara pakai._`;
+      helpText += `💡 *Cara lihat detail, flag & contoh:*\n`;
+      helpText += `Ketik \`${p}help <command>\` — contoh: \`${p}help sticker\` atau \`${p}help mix\``;
       await Messages.send(chat.id, { text: helpText });
       return;
     }
 
-    const commandName = args[0].toLowerCase();
+    const commandName = args[0].toLowerCase().replace(/^[./!]/, "");
     const command = commands.get(commandName);
 
     if (!command) {
       await Messages.send(chat.id, {
-        text: `> _*Command tidak ditemukan:* \`${commandName}\`_`,
+        text: `> _*Command tidak ditemukan:* \`${commandName}\`_\nKetik \`${p}help\` untuk melihat semua command yang tersedia.`,
       });
       return;
     }
 
-    let detailText = `╭─「 *Detail Command* 」\n`;
-    detailText += `├ 🏷️ *Nama:* \`${command.name}\`\n`;
-    detailText += `├ 📝 *Deskripsi:* ${command.description}\n`;
+    const guide = COMMAND_GUIDES[command.name];
+    const options = command.options?.length ? command.options : guide?.options;
+    const examples = command.examples?.length ? command.examples : guide?.examples;
+    const notes = command.notes?.length ? command.notes : guide?.notes;
+
+    let detailText = `╭─「 *Panduan: ${p}${command.name}* 」\n`;
+    detailText += `├ 📝 *Fungsi:* ${guide?.summary || command.description}\n`;
 
     if (command.aliases?.length) {
-      detailText += `├ 🔄 *Alias:* \`${command.aliases.join(", ")}\`\n`;
+      detailText += `├ 🔄 *Alias:* \`${command.aliases.map((a) => `${p}${a}`).join("`, `")}\`\n`;
     }
     if (command.usage) {
-      detailText += `├ 💡 *Pakai:* \`${p}${command.usage}\`\n`;
+      detailText += `├ 💡 *Sintaks:* \`${p}${command.usage}\`\n`;
     }
     if (command.category?.length) {
-      detailText += `├ 📁 *Area:* \`${command.category.join(", ")}\`\n`;
+      detailText += `├ 📁 *Area:* ${command.category.join(", ")}\n`;
     }
     if (command.isAdminCommand) {
-      detailText += `├ 🔑 *Admin Only:* \`Ya\`\n`;
+      detailText += `├ 🔑 *Akses:* Admin Only\n`;
     }
+
+    if (options?.length) {
+      detailText += `│\n├ ⚙️ *Opsi & Parameter:*\n`;
+      for (const opt of options) {
+        detailText += `│  • \`${opt.flag}\` — ${opt.desc}\n`;
+      }
+    }
+
+    if (examples?.length) {
+      detailText += `│\n├ 🧪 *Contoh Pemakaian:*\n`;
+      for (const ex of examples) {
+        detailText += `│  ▸ ${ex.replace(/\{p\}/g, p)}\n`;
+      }
+    }
+
+    if (notes?.length) {
+      detailText += `│\n├ 📌 *Catatan:*\n`;
+      for (const note of notes) {
+        detailText += `│  - ${note.replace(/\{p\}/g, p)}\n`;
+      }
+    }
+
     detailText += `╰───「 *Erzy.sh Wabot v2* 」`;
 
     await Messages.send(chat.id, { text: detailText });

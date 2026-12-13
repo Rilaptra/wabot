@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { getDb } from "../services/database";
 import { generateLog } from "../utils/logger";
+import { type IConfig, updateConfig } from "./config";
 
 const AUTH_SCHEMA_VERSION = 1;
 const DEBOUNCE_MS = 5_000;
@@ -212,6 +213,35 @@ export async function pullRemoteAuthState(): Promise<boolean> {
       { type: "warn", system: "AuthSync" },
       `Failed to pull remote auth snapshot: ${lastError}`
     );
+    return false;
+  }
+}
+
+export async function pullRemoteBotConfig(): Promise<boolean> {
+  const cfg = getSyncConfig();
+  if (!cfg.enabled) return false;
+
+  try {
+    const res = await fetch(`${cfg.hubUrl}/api/wabot/config`, {
+      method: "GET",
+      headers: {
+        "x-ghost-secret": cfg.bridgeSecret,
+        "x-wabot-device-id": cfg.deviceId,
+      },
+      signal: AbortSignal.timeout(8_000),
+    });
+
+    if (!res.ok) return false;
+    const body = (await res.json()) as { ok?: boolean; config?: Partial<IConfig> | null };
+    if (!body.config) return false;
+
+    await updateConfig(body.config);
+    generateLog(
+      { type: "info", system: "AuthSync" },
+      "Synced remote Wabot config from Erzysh Hub."
+    );
+    return true;
+  } catch {
     return false;
   }
 }
