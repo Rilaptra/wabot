@@ -1,19 +1,12 @@
-import path from "node:path";
-import type {
-  WAMessage,
-  WAMessageKey,
-  proto,
-  AnyMessageContent,
-  MiscMessageGenerationOptions,
+import {
+  BufferJSON,
+  type WAMessage,
+  type AnyMessageContent,
+  type MiscMessageGenerationOptions,
 } from "@whiskeysockets/baileys";
 import { generateLog } from "../utils/logger";
 import { sock } from "../core/bot";
-
-interface MinimalMessage {
-  key: WAMessageKey;
-  message: proto.IMessage | null | undefined;
-  messageTimestamp: number | Long | null | undefined;
-}
+import { getDb } from "./database";
 
 interface SendTask {
   jid: string;
@@ -24,275 +17,251 @@ interface SendTask {
 }
 
 /**
- * A static class to store recent messages, with persistence and a smart sending queue.
+ * SQLite-backed message store with hot in-memory LRU cache,
+ * Bun 1.4 memoryPressure cache eviction, and anti-spam send queue.
  */
 export class Messages {
-  private static store = new Map<string, WAMessage>();
-  private static limit: number = 200;
-  private static dbPath = path.join(process.cwd(), "messages.json");
-  private static saveTimeout: ReturnType<typeof setTimeout> | null = null;
+  private static cache = new Map<string, WAMessage>();
+  private static cacheLimit = 500;
+  private static dbLimit = 50_000;
   private static memoryPressureBound = false;
-  public static pendingDeletes = new Map<
-    string,
-    ReturnType<typeof setTimeout>
-  >();
+  public static pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>();
 
   private static sendQueue: SendTask[] = [];
   private static isQueueProcessing = false;
 
   private constructor() {}
 
-  private static toMinimalMessage(msg: WAMessage): MinimalMessage {
-    return {
-      key: msg.key,
-      message: msg.message,
-      messageTimestamp: msg.messageTimestamp,
-    };
-  }
-
-  private static saveStore() {
-    if (this.saveTimeout) clearTimeout(this.saveTimeout);
-    this.saveTimeout = setTimeout(async () => {
-      try {
-        const messagesToSave = Array.from(this.store.values()).map(
-          this.toMinimalMessage,
-        );
-        await Bun.write(this.dbPath, JSON.stringify(messagesToSave));
-      } catch (error) {
-        generateLog(
-          { type: "error", system: "MessageStore" },
-          "Failed to save message store:",
-          error,
-        );
-      }
-    }, 1000);
-  }
-
-  private static async loadStore() {
-    try {
-      const file = Bun.file(this.dbPath);
-      if (!(await file.exists())) {
-        generateLog(
-          { type: "info", system: "MessageStore" },
-          "messages.json not found. Starting fresh.",
-        );
-        return;
-      }
-
-      const messages = (await file.json()) as MinimalMessage[];
-      const recentMessages = messages.slice(-this.limit);
-      for (const msg of recentMessages) {
-        if (msg.key?.id) {
-          this.store.set(msg.key.id, msg as WAMessage);
-        }
-      }
-      generateLog(
-        { type: "info", system: "MessageStore" },
-        `Loaded ${this.store.size} messages from disk.`,
-      );
-    } catch (error) {
-      generateLog(
-        { type: "error", system: "MessageStore" },
-        "Failed to load message store:",
-        error,
-      );
+  private static pruneDbIfNeeded(): void {
+    const db = getDb();
+    const row = db
+      .query("SELECT COUNT(*) as total FROM messages")
+      .get() as { total: number };
+    if (row && row.total > this.dbLimit) {
+      const excess = row.total - this.dbLimit;
+      db.query(
+        `DELETE FROM messages WHERE id IN (
+           SELECT id FROM messages ORDER BY timestamp ASC LIMIT ?1
+         )`
+      ).run(excess);
     }
-  }
-
-  public static scheduleDelete(id: string) {
-    if (this.pendingDeletes.has(id)) {
-      clearTimeout(this.pendingDeletes.get(id)!);
-    }
-
-    generateLog(
-      { type: "warn", system: "MessageStore" },
-      `Message ${id} scheduled for deletion in 10s.`,
-    );
-
-    const timer = setTimeout(() => {
-      this.store.delete(id);
-      this.pendingDeletes.delete(id);
-      generateLog(
-        { type: "info", system: "MessageStore" },
-        `Message ${id} permanently deleted from store.`,
-      );
-      this.saveStore();
-    }, 10000);
-
-    this.pendingDeletes.set(id, timer);
   }
 
   public static add(message: WAMessage): void {
     const id = message.key?.id;
-    if (!id || !message.message) {
-      return;
-    }
+    if (!id || !message.message) return;
 
     if (this.pendingDeletes.has(id)) {
       clearTimeout(this.pendingDeletes.get(id)!);
       this.pendingDeletes.delete(id);
-      generateLog(
-        { type: "info", system: "MessageStore" },
-        `Deletion for message ${id} cancelled as it was re-added.`,
-      );
     }
 
-    if (this.store.size >= this.limit) {
-      const oldestKey = this.store.keys().next().value;
-      if (oldestKey) this.store.delete(oldestKey);
+    if (this.cache.size >= this.cacheLimit) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey) this.cache.delete(oldestKey);
     }
-    this.store.set(id, message);
-    this.saveStore();
+    this.cache.set(id, message);
+
+    try {
+      const db = getDb();
+      const ts =
+        typeof message.messageTimestamp === "number"
+          ? message.messageTimestamp
+          : Number(message.messageTimestamp ?? Math.floor(Date.now() / 1000));
+
+      db.query(
+        `INSERT OR REPLACE INTO messages (id, remote_jid, from_me, timestamp, payload)
+         VALUES (?1, ?2, ?3, ?4, ?5)`
+      ).run(
+        id,
+        message.key.remoteJid ?? null,
+        message.key.fromMe ? 1 : 0,
+        ts,
+        JSON.stringify(
+          {
+            key: message.key,
+            message: message.message,
+            messageTimestamp: message.messageTimestamp,
+          },
+          BufferJSON.replacer
+        )
+      );
+    } catch (error) {
+      generateLog(
+        { type: "error", system: "MessageStore" },
+        "Failed to persist message to SQLite:",
+        error
+      );
+    }
+  }
+
+  public static scheduleDelete(id: string): void {
+    if (this.pendingDeletes.has(id)) {
+      clearTimeout(this.pendingDeletes.get(id)!);
+    }
+
+    const timer = setTimeout(() => {
+      this.cache.delete(id);
+      this.pendingDeletes.delete(id);
+      try {
+        getDb().query("DELETE FROM messages WHERE id = ?1").run(id);
+      } catch {
+        // Ignore
+      }
+    }, 10_000);
+
+    this.pendingDeletes.set(id, timer);
   }
 
   public static async get(id: string): Promise<WAMessage | undefined> {
-    let foundMessage = this.store.get(id);
-
-    if (!foundMessage) {
+    let found = this.cache.get(id);
+    if (!found) {
       try {
-        const file = Bun.file(this.dbPath);
-        if (await file.exists()) {
-          const messages = (await file.json()) as MinimalMessage[];
-          foundMessage = messages.find((msg) => msg.key?.id === id) as
-            WAMessage | undefined;
-
-          if (foundMessage) {
-            this.add(foundMessage);
-            generateLog(
-              { type: "info", system: "MessageStore" },
-              `Fetched message ${id} from disk.`,
-            );
-          }
+        const row = getDb()
+          .query<{ payload: string }, [string]>(
+            "SELECT payload FROM messages WHERE id = ?1"
+          )
+          .get(id);
+        if (row) {
+          found = JSON.parse(row.payload, BufferJSON.reviver) as WAMessage;
+          this.cache.set(id, found);
         }
       } catch (error) {
         generateLog(
           { type: "error", system: "MessageStore" },
-          `Error reading store for get(${id}):`,
-          error,
+          `Error reading message ${id} from SQLite:`,
+          error
         );
       }
     }
-
-    if (foundMessage && this.pendingDeletes.has(id)) {
-      generateLog(
-        { type: "info", system: "MessageStore" },
-        `Access to message ${id} reset its deletion timer.`,
-      );
-      this.scheduleDelete(id);
-    }
-
-    return foundMessage;
+    return found;
   }
 
-  private static async processQueue() {
+  public static clearAll(): void {
+    this.cache.clear();
+    try {
+      getDb().exec("DELETE FROM messages;");
+    } catch {
+      // Ignore
+    }
+  }
+
+  private static async processQueue(): Promise<void> {
     if (this.isQueueProcessing) return;
     this.isQueueProcessing = true;
-    generateLog(
-      { type: "info", system: "MessageQueue" },
-      "Starting queue processing...",
-    );
 
     while (this.sendQueue.length > 0) {
       const task = this.sendQueue.shift()!;
-
       try {
-        if (this.sendQueue.length >= 100) {
+        if (this.sendQueue.length >= 25) {
           const randomDelay = Math.floor(Math.random() * 201) + 100;
-          generateLog(
-            { type: "warn", system: "MessageQueue" },
-            `Queue is large (${this.sendQueue.length} items). Delaying for ${randomDelay}ms.`,
-          );
           await Bun.sleep(randomDelay);
         }
 
         const sentMsg = await sock.sendMessage(
           task.jid,
           task.content,
-          task.options,
+          task.options
         );
         task.resolve(sentMsg);
       } catch (error) {
         generateLog(
           { type: "error", system: "MessageQueue" },
           `Failed to send message to ${task.jid}:`,
-          error,
+          error
         );
         task.reject(error);
       }
     }
 
     this.isQueueProcessing = false;
-    generateLog(
-      { type: "info", system: "MessageQueue" },
-      "Queue processing finished.",
-    );
   }
 
   public static send(
     jid: string,
     content: AnyMessageContent,
     _isSystemMsg = true,
-    options?: MiscMessageGenerationOptions,
+    options?: MiscMessageGenerationOptions
   ): Promise<WAMessage | undefined> {
     return new Promise((resolve, reject) => {
-      if (!sock) {
+      if (!sock || typeof sock.sendMessage !== "function") {
         return reject(
           new Error(
-            "MessageStore is not bound to a socket yet. Cannot send message.",
-          ),
+            "MessageStore is not bound to an active socket yet. Cannot send message."
+          )
         );
       }
 
-      this.sendQueue.push({
-        jid,
-        content,
-        options,
-        resolve,
-        reject,
-      });
-
+      this.sendQueue.push({ jid, content, options, resolve, reject });
       if (!this.isQueueProcessing) {
         this.processQueue();
       }
     });
   }
 
-  public static async bind(limit: number = 200): Promise<void> {
-    this.limit = limit;
-    await this.loadStore();
+  public static async bind(limit = 50_000): Promise<void> {
+    this.dbLimit = limit;
+    getDb();
+    this.pruneDbIfNeeded();
 
     if (!this.memoryPressureBound) {
       this.memoryPressureBound = true;
       (process as NodeJS.EventEmitter).on("memoryPressure", () => {
-        const target = Math.floor(this.store.size / 2);
+        const half = Math.floor(this.cache.size / 2);
         let removed = 0;
-        for (const key of this.store.keys()) {
-          if (removed >= target) break;
-          this.store.delete(key);
+        for (const key of this.cache.keys()) {
+          if (removed >= half) break;
+          this.cache.delete(key);
           removed++;
         }
         generateLog(
           { type: "warn", system: "MessageStore" },
-          `Memory pressure detected: trimmed ${removed} cached messages.`,
+          `Memory pressure: evicted ${removed} cached messages.`
         );
       });
     }
 
-    generateLog(
-      { type: "info", system: "MessageStore" },
-      `Store bound with limit: ${this.limit}.`,
-    );
+    sock.ev.on("messages.upsert", ({ messages }) => {
+      for (const msg of messages) this.add(msg);
+    });
 
-    sock.ev.on("messages.upsert", ({ messages }) =>
-      messages.forEach((msg) => this.add(msg)),
-    );
     sock.ev.on("messaging-history.set", ({ messages }) => {
+      const db = getDb();
+      const stmt = db.query(
+        `INSERT OR IGNORE INTO messages (id, remote_jid, from_me, timestamp, payload)
+         VALUES (?1, ?2, ?3, ?4, ?5)`
+      );
+      const tx = db.transaction(() => {
+        for (const msg of messages) {
+          if (!msg.key?.id || !msg.message) continue;
+          const ts =
+            typeof msg.messageTimestamp === "number"
+              ? msg.messageTimestamp
+              : Number(msg.messageTimestamp ?? Math.floor(Date.now() / 1000));
+          stmt.run(
+            msg.key.id,
+            msg.key.remoteJid ?? null,
+            msg.key.fromMe ? 1 : 0,
+            ts,
+            JSON.stringify(
+              {
+                key: msg.key,
+                message: msg.message,
+                messageTimestamp: msg.messageTimestamp,
+              },
+              BufferJSON.replacer
+            )
+          );
+        }
+      });
+      tx();
+      this.pruneDbIfNeeded();
       generateLog(
         { type: "info", system: "MessageStore" },
-        `Syncing ${messages.length} historical messages.`,
+        `Synced ${messages.length} historical messages into SQLite.`
       );
-      messages.forEach((msg) => this.add(msg));
     });
+
     sock.ev.on("messages.delete", (deleteInfo) => {
       if ("keys" in deleteInfo) {
         for (const key of deleteInfo.keys) {
@@ -303,7 +272,7 @@ export class Messages {
 
     generateLog(
       { type: "success", system: "MessageStore" },
-      "Socket bound. Ready to handle sends and deletions gracefully.",
+      "SQLite message store bound."
     );
   }
 }

@@ -3,6 +3,11 @@ dist/
 .env
 baileys_auth_session/
 baileys.log
+wabot.sqlite
+wabot.sqlite-wal
+wabot.sqlite-shm
 prompt.md
 prompt.json
 messages.json
+*.patch
+*.rpatch

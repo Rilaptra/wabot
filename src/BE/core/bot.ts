@@ -1,5 +1,4 @@
 import makeWASocket, {
-  useMultiFileAuthState,
   makeCacheableSignalKeyStore,
   type BaileysEventMap,
 } from "@whiskeysockets/baileys";
@@ -10,19 +9,25 @@ import { baileysEvents } from "./constants";
 import type { MessageCommands, BaileysSocket } from "../../lib/types";
 import { Messages } from "../services/message-store";
 import { loadConfig } from "./config";
+import { useSQLiteAuthState } from "./sqlite-auth";
+import { Server } from "./server";
 
 let sock: BaileysSocket = {} as BaileysSocket;
+let clearAuthFn: (() => void) | null = null;
 
 const COMMANDS_DIR = path.resolve(import.meta.dir, "../commands");
 const EVENTS_DIR = path.resolve(import.meta.dir, "../events");
+
+export function clearActiveAuthState(): void {
+  clearAuthFn?.();
+}
 
 export async function connectToWhatsApp(): Promise<BaileysSocket> {
   await loadConfig();
 
   const logger = P({ level: "silent" }, P.destination("baileys.log"));
-  const { state, saveCreds } = await useMultiFileAuthState(
-    "baileys_auth_session",
-  );
+  const { state, saveCreds, clearAuthState } = await useSQLiteAuthState();
+  clearAuthFn = clearAuthState;
 
   sock = makeWASocket({
     auth: {
@@ -30,18 +35,73 @@ export async function connectToWhatsApp(): Promise<BaileysSocket> {
       keys: makeCacheableSignalKeyStore(state.keys, logger),
     },
     logger,
-    browser: ["ios", "Chrome", "10.15.7"],
+    browser: ["Ubuntu", "Chrome", "128.0.0"],
     generateHighQualityLinkPreview: true,
   }) as BaileysSocket;
 
   await Messages.bind(50_000);
   sock.saveCreds = saveCreds;
   sock.commands = new Map<string, MessageCommands>();
+  sock.ready = false;
 
   await loadCommands();
   await loadEvents();
 
+  Server.botInstance = sock;
+  Server.updateBotState({ connection: "connecting" });
+
   return sock;
+}
+
+export async function requestBotPairingCode(
+  phoneNumber: string,
+  customCode = "SIPILDEV"
+): Promise<string> {
+  const sanitized = phoneNumber.replace(/\D/g, "");
+  if (!sanitized || sanitized.length < 10) {
+    throw new Error("Nomor HP tidak valid (contoh: 6281234567890).");
+  }
+  if (!sock || typeof sock.requestPairingCode !== "function") {
+    throw new Error("Socket bot belum siap. Coba klik Reconnect dulu.");
+  }
+  const code = await sock.requestPairingCode(sanitized, customCode);
+  Server.updateBotState({ pairingCode: code });
+  return code;
+}
+
+export async function logoutBot(): Promise<void> {
+  if (sock && typeof sock.logout === "function") {
+    try {
+      await sock.logout("Logged out via dashboard/API");
+    } catch {
+      // Proceed to clear local state
+    }
+    try {
+      sock.end(new Error("Logout via dashboard/API"));
+    } catch {
+      // Ignore
+    }
+  }
+  clearActiveAuthState();
+  Messages.clearAll();
+  Server.updateBotState({
+    connection: "close",
+    qr: undefined,
+    qrDataUrl: undefined,
+    pairingCode: undefined,
+    user: undefined,
+  });
+}
+
+export async function restartBot(): Promise<void> {
+  if (sock && typeof sock.end === "function") {
+    try {
+      sock.end(new Error("Restarting bot"));
+    } catch {
+      // Ignore
+    }
+  }
+  await connectToWhatsApp();
 }
 
 async function loadCommands(): Promise<void> {
@@ -74,13 +134,13 @@ async function loadCommands(): Promise<void> {
 
     generateLog(
       { type: "info", system: "loadCommands" },
-      `Loaded ${counter.total} commands (${counter.group} group, ${counter.chat} chat).`,
+      `Loaded ${counter.total} commands (${counter.group} group, ${counter.chat} chat).`
     );
   } catch (error) {
     generateLog(
       { type: "error", system: "loadCommands" },
       "Error loading commands:",
-      error,
+      error
     );
   }
 }
@@ -96,13 +156,13 @@ async function loadEvents(): Promise<void> {
       try {
         const eventName = path.basename(
           file,
-          path.extname(file),
+          path.extname(file)
         ) as keyof BaileysEventMap;
 
         if (!baileysEvents.includes(eventName)) {
           generateLog(
             { type: "warn", system: "loadEvents" },
-            `Skipping unknown event: ${eventName}`,
+            `Skipping unknown event: ${eventName}`
           );
           continue;
         }
@@ -117,7 +177,7 @@ async function loadEvents(): Promise<void> {
         generateLog(
           { type: "error", system: "loadEvents" },
           `Failed to load event from ${file}:`,
-          error,
+          error
         );
       }
     }
@@ -125,13 +185,13 @@ async function loadEvents(): Promise<void> {
     generateLog(
       { type: "error", system: "loadEvents" },
       "Error scanning events directory:",
-      error,
+      error
     );
   }
 
   generateLog(
     { type: "info", system: "loadEvents" },
-    `Loaded ${loadedCount}/${totalFiles} events.`,
+    `Loaded ${loadedCount}/${totalFiles} events.`
   );
 }
 

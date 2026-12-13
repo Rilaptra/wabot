@@ -1,4 +1,3 @@
-import type { Request, Response } from "express";
 import type {
   ConnectionState,
   WAMessage,
@@ -12,7 +11,7 @@ export type BaileysSocket = WASocket & {
   ready: boolean;
   requestPairingCode: (
     phoneNumber: string,
-    custom_pairing_code?: string,
+    custom_pairing_code?: string
   ) => Promise<string>;
 };
 
@@ -20,44 +19,32 @@ export type CallableWithSingleStringArg = {
   [K in keyof ChalkInstance]: ChalkInstance[K] extends (
     text: string,
     ...rest: string[]
-  ) => any
+  ) => unknown
     ? K
     : never;
 }[keyof ChalkInstance];
 
-export interface BotState extends ConnectionState {
+export interface BotState extends Partial<ConnectionState> {
   connection: "open" | "close" | "connecting";
   lastDisconnect?: {
     error: Error | undefined;
     date: Date;
   };
   qr?: string;
+  qrDataUrl?: string;
+  pairingCode?: string;
+  user?: {
+    id: string;
+    name?: string;
+  };
 }
 
-export interface ApiContext {
-  params: Record<string, string>;
-  query: Record<string, any>;
-}
-
-export type ApiHandler = (
-  req: Request,
-  res: Response,
-  context: ApiContext,
-) => Promise<void | Response<any, Record<string, any>>> | void;
-
-export interface RouteModule {
-  GET?: ApiHandler;
-  POST?: ApiHandler;
-  PUT?: ApiHandler;
-  DELETE?: ApiHandler;
-  PATCH?: ApiHandler;
-}
-
-export interface JsonResponsePayload {
-  success: boolean;
-  data?: any;
-  message?: string;
-  error?: any;
+export interface LogEntry {
+  id: number;
+  timestamp: string;
+  type: "info" | "error" | "warn" | "success" | "debug";
+  source: string;
+  message: string;
 }
 
 export interface DiscordEmbed {
@@ -107,21 +94,11 @@ export interface MessageCommands {
     message: WAMessage,
     args: string[],
     chat: Chat,
-    messages: WAMessage[],
+    messages: WAMessage[]
   ) => Promise<void>;
-}
-
-export interface QuoteResponse {
-  content: string;
-  author: string;
 }
 
 export interface Quote {
   quote: string;
   author: string;
-}
-
-export interface Streamer {
-  send: (eventName: string, data: object | string) => void;
-  close: (message?: string) => void;
 }

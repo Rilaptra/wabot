@@ -11,6 +11,7 @@ import { generateLog } from "../utils/logger";
 import { config } from "../core/config";
 import type { Chat } from "../../lib/types";
 import { sock } from "../core/bot";
+import { recordCommandUsage } from "../services/database";
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -33,8 +34,8 @@ export default async function messageUpsert({
   if (chat.isStatus) return;
 
   const sender = m.key.fromMe
-    ? (process.env.PHONE_NUMBER ?? "")
-    : m.key.remoteJid;
+    ? process.env.PHONE_NUMBER ?? sock.user?.id ?? ""
+    : m.key.participant || m.key.remoteJid;
 
   const content = extractMessageContent(m.message);
   if (!content) return;
@@ -49,23 +50,20 @@ export default async function messageUpsert({
 
   const { prefix, admins } = config;
   const usedPrefix = prefix.find((p) =>
-    new RegExp(`^${escapeRegex(p)}\\s?\\w+`).test(body),
+    new RegExp(`^${escapeRegex(p)}\\s?\\w+`).test(body)
   );
 
   if (!usedPrefix) return;
 
-  await sock.presenceSubscribe(chat.id);
-  await sock.sendPresenceUpdate("composing", chat.id);
   const args = body.slice(usedPrefix.length).trim().split(/ +/);
   const commandName = args.shift()?.toLowerCase();
   if (!commandName) return;
 
   const command = sock.commands.get(commandName);
+  if (!command) return;
 
-  if (!command) {
-    await sock.sendMessage(chat.id, { text: `> _*Command not found!*_` });
-    return;
-  }
+  await sock.presenceSubscribe(chat.id).catch(() => {});
+  await sock.sendPresenceUpdate("composing", chat.id).catch(() => {});
 
   // 1. Validasi Kategori (Group/Chat)
   if (
@@ -73,40 +71,44 @@ export default async function messageUpsert({
     command.category?.[0] === "group" &&
     !chat.isGroup
   ) {
-    return sock.sendMessage(chat.id, {
-      text: `> _*Command ini hanya bisa digunakan di dalam grup.*_`,
+    await sock.sendMessage(chat.id, {
+      text: "> _*Command ini hanya bisa digunakan di dalam grup.*_",
     });
+    return;
   }
   if (
     command.category?.length === 1 &&
     command.category?.[0] === "chat" &&
     !chat.isUser
   ) {
-    return sock.sendMessage(chat.id, {
-      text: `> _*Command ini hanya bisa digunakan di personal chat.*_`,
+    await sock.sendMessage(chat.id, {
+      text: "> _*Command ini hanya bisa digunakan di personal chat.*_",
     });
+    return;
   }
 
   // 2. Validasi Role (Admin/User)
-  const senderId = sender.split("@")[0];
-  if (command.isAdminCommand && !admins.includes(senderId)) {
-    return sock.sendMessage(chat.id, {
-      text: `> _*Hanya admin bot yang bisa menggunakan command ini.*_`,
+  const senderId = sender.split("@")[0].split(":")[0];
+  if (command.isAdminCommand && !m.key.fromMe && !admins.includes(senderId)) {
+    await sock.sendMessage(chat.id, {
+      text: "> _*Hanya admin bot yang bisa menggunakan command ini.*_",
     });
+    return;
   }
 
   // 3. Eksekusi Command
   try {
     await command.execute(m, args, chat, messages);
+    recordCommandUsage(command.name);
     generateLog(
       {
         type: "info",
         eventName: "messages.upsert",
         system: "CommandExecution",
       },
-      `[${command.name}] executed by ${senderId} in ${chat.id}`,
+      `[${command.name}] executed by ${senderId} in ${chat.id}`
     );
-    await sock.sendPresenceUpdate("paused", chat.id);
+    await sock.sendPresenceUpdate("paused", chat.id).catch(() => {});
   } catch (error) {
     generateLog(
       {
@@ -115,10 +117,10 @@ export default async function messageUpsert({
         system: "CommandExecution",
       },
       `Error executing command [${command.name}]:`,
-      error,
+      error
     );
     await sock.sendMessage(chat.id, {
-      text: `> _*Oops, terjadi error saat menjalankan command...*_`,
+      text: "> _*Oops, terjadi error saat menjalankan command...*_",
     });
   }
 }

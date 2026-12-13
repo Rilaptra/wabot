@@ -1,0 +1,308 @@
+import { rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { addStickerExif } from "./exif";
+
+const MAX_IMAGE_PIXELS = 4096 * 4096;
+
+async function withTempFiles<T>(
+  inputBuffer: Buffer,
+  inputExt: string,
+  outputExt: string,
+  fn: (inputPath: string, outputPath: string) => Promise<T>
+): Promise<T> {
+  const id = crypto.randomUUID().slice(0, 10);
+  const inputPath = path.join(os.tmpdir(), `wabot-in-${id}.${inputExt}`);
+  const outputPath = path.join(os.tmpdir(), `wabot-out-${id}.${outputExt}`);
+
+  await Bun.write(inputPath, inputBuffer);
+  try {
+    return await fn(inputPath, outputPath);
+  } finally {
+    rmSync(inputPath, { force: true });
+    rmSync(outputPath, { force: true });
+  }
+}
+
+async function runFfmpeg(args: string[]): Promise<void> {
+  let proc;
+  try {
+    proc = Bun.spawn(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", ...args], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+  } catch (err) {
+    throw new Error(
+      `Failed to spawn ffmpeg: ${
+        err instanceof Error ? err.message : String(err)
+      }. Pastikan ffmpeg sudah terpasang di PATH.`
+    );
+  }
+
+  const [stderrText, exitCode] = await Promise.all([
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+
+  if (exitCode !== 0) {
+    throw new Error(`ffmpeg failed (code ${exitCode}): ${stderrText.trim()}`);
+  }
+}
+
+/**
+ * Checks if a media buffer contains an audio stream via ffprobe.
+ */
+export async function hasAudioStream(inputBuffer: Buffer): Promise<boolean> {
+  const id = crypto.randomUUID().slice(0, 10);
+  const inputPath = path.join(os.tmpdir(), `wabot-probe-${id}.bin`);
+  await Bun.write(inputPath, inputBuffer);
+  try {
+    const proc = Bun.spawn(
+      [
+        "ffprobe",
+        "-v",
+        "error",
+        "-select_streams",
+        "a",
+        "-show_entries",
+        "stream=codec_type",
+        "-of",
+        "csv=p=0",
+        inputPath,
+      ],
+      { stdout: "pipe", stderr: "pipe" }
+    );
+    const [stdout, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      proc.exited,
+    ]);
+    return code === 0 && stdout.trim().length > 0;
+  } catch {
+    return false;
+  } finally {
+    rmSync(inputPath, { force: true });
+  }
+}
+
+/**
+ * Static image -> 512x512 WebP sticker with EXIF using native Bun.Image.
+ */
+export async function imageToSticker(
+  inputBuffer: Buffer,
+  options: { pack?: string; author?: string; crop?: boolean } = {}
+): Promise<Buffer> {
+  const pipeline = new Bun.Image(inputBuffer, { maxPixels: MAX_IMAGE_PIXELS });
+
+  const resized = options.crop
+    ? pipeline.resize(512, 512, { fit: "fill" })
+    : pipeline.resize(512, 512, { fit: "inside" });
+
+  const webp = await resized.webp({ quality: 82 }).buffer();
+  return addStickerExif(webp, {
+    pack: options.pack,
+    author: options.author,
+  });
+}
+
+/**
+ * Any video / GIF -> 512x512 animated WebP sticker (silent, standard WhatsApp sticker).
+ */
+export async function videoToAnimatedSticker(
+  inputBuffer: Buffer,
+  options: {
+    pack?: string;
+    author?: string;
+    crop?: boolean;
+    maxSeconds?: number;
+    fps?: number;
+  } = {}
+): Promise<Buffer> {
+  const maxSeconds = options.maxSeconds ?? 7;
+  const fps = options.fps ?? 15;
+  const vf = options.crop
+    ? `fps=${fps},scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512`
+    : `fps=${fps},scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000`;
+
+  const webpBuf = await withTempFiles(
+    inputBuffer,
+    "mp4",
+    "webp",
+    async (inPath, outPath) => {
+      await runFfmpeg([
+        "-i",
+        inPath,
+        "-t",
+        String(maxSeconds),
+        "-vf",
+        vf,
+        "-vcodec",
+        "libwebp",
+        "-lossless",
+        "0",
+        "-compression_level",
+        "6",
+        "-q:v",
+        "55",
+        "-loop",
+        "0",
+        "-preset",
+        "default",
+        "-an",
+        "-vsync",
+        "0",
+        outPath,
+      ]);
+      return Buffer.from(await Bun.file(outPath).arrayBuffer());
+    }
+  );
+
+  return addStickerExif(webpBuf, {
+    pack: options.pack,
+    author: options.author,
+  });
+}
+
+/**
+ * Video -> Sound-enabled sticker bundle:
+ * Produces an animated WebP sticker AND (when audio exists) an OGG Opus audio clip + 512x512 square MP4 with sound.
+ */
+export async function videoToSoundSticker(
+  inputBuffer: Buffer,
+  options: {
+    pack?: string;
+    author?: string;
+    crop?: boolean;
+    maxSeconds?: number;
+  } = {}
+): Promise<{
+  sticker: Buffer;
+  audio: Buffer | null;
+  squareVideo: Buffer | null;
+}> {
+  const maxSeconds = options.maxSeconds ?? 7;
+  const [sticker, audioPresent] = await Promise.all([
+    videoToAnimatedSticker(inputBuffer, options),
+    hasAudioStream(inputBuffer),
+  ]);
+
+  if (!audioPresent) {
+    return { sticker, audio: null, squareVideo: null };
+  }
+
+  const vf = options.crop
+    ? "scale=512:512:force_original_aspect_ratio=increase:flags=lanczos,crop=512:512"
+    : "scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=black";
+
+  const [audio, squareVideo] = await Promise.all([
+    extractAudio(inputBuffer, { asVoiceNote: true, maxSeconds }),
+    withTempFiles(inputBuffer, "mp4", "mp4", async (inPath, outPath) => {
+      await runFfmpeg([
+        "-i",
+        inPath,
+        "-t",
+        String(maxSeconds),
+        "-vf",
+        vf,
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "96k",
+        "-movflags",
+        "+faststart",
+        outPath,
+      ]);
+      return Buffer.from(await Bun.file(outPath).arrayBuffer());
+    }),
+  ]);
+
+  return { sticker, audio, squareVideo };
+}
+
+/**
+ * Static sticker or image -> PNG / JPG / WEBP using native Bun.Image.
+ */
+export async function convertImageFormat(
+  inputBuffer: Buffer,
+  format: "png" | "jpg" | "jpeg" | "webp",
+  options: { width?: number; quality?: number } = {}
+): Promise<Buffer> {
+  const quality = options.quality ?? 90;
+  let pipeline = new Bun.Image(inputBuffer, { maxPixels: MAX_IMAGE_PIXELS });
+
+  if (options.width && options.width > 0 && options.width <= 4096) {
+    pipeline = pipeline.resize(options.width, options.width, {
+      fit: "inside",
+      withoutEnlargement: true,
+    });
+  }
+
+  if (format === "jpg" || format === "jpeg") {
+    return pipeline.jpeg({ quality }).buffer();
+  }
+  if (format === "webp") {
+    return pipeline.webp({ quality }).buffer();
+  }
+  return pipeline.png().buffer();
+}
+
+/**
+ * Animated WebP sticker or video -> WhatsApp-compatible MP4 (for gifPlayback or normal video).
+ */
+export async function convertToMp4(
+  inputBuffer: Buffer,
+  options: { inputExt?: string; mute?: boolean } = {}
+): Promise<Buffer> {
+  const inputExt = options.inputExt || "webp";
+  return withTempFiles(inputBuffer, inputExt, "mp4", async (inPath, outPath) => {
+    const args = [
+      "-i",
+      inPath,
+      "-vf",
+      "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      "-movflags",
+      "+faststart",
+    ];
+    if (options.mute) {
+      args.push("-an");
+    } else {
+      args.push("-c:a", "aac", "-b:a", "128k");
+    }
+    args.push(outPath);
+
+    await runFfmpeg(args);
+    return Buffer.from(await Bun.file(outPath).arrayBuffer());
+  });
+}
+
+/**
+ * Extract audio from video/media as MP3 or OGG Opus voice note.
+ */
+export async function extractAudio(
+  inputBuffer: Buffer,
+  options: { asVoiceNote?: boolean; maxSeconds?: number } = {}
+): Promise<Buffer> {
+  const ext = options.asVoiceNote ? "ogg" : "mp3";
+  return withTempFiles(inputBuffer, "mp4", ext, async (inPath, outPath) => {
+    const args = ["-i", inPath, "-vn"];
+    if (options.maxSeconds) {
+      args.push("-t", String(options.maxSeconds));
+    }
+    if (options.asVoiceNote) {
+      args.push("-c:a", "libopus", "-b:a", "64k", "-vbr", "on");
+    } else {
+      args.push("-c:a", "libmp3lame", "-q:a", "3");
+    }
+    args.push(outPath);
+
+    await runFfmpeg(args);
+    return Buffer.from(await Bun.file(outPath).arrayBuffer());
+  });
+}

@@ -1,13 +1,15 @@
 import type { Boom } from "@hapi/boom";
-import {
-  type BaileysEventMap,
-  DisconnectReason,
-} from "@whiskeysockets/baileys";
+import { type BaileysEventMap, DisconnectReason } from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
-import { rmSync } from "node:fs";
 import { Server } from "../core/server";
-import { sock, connectToWhatsApp } from "../core/bot";
-import { generateLog, progressBar } from "../utils/logger";
+import {
+  sock,
+  connectToWhatsApp,
+  clearActiveAuthState,
+  requestBotPairingCode,
+} from "../core/bot";
+import { Messages } from "../services/message-store";
+import { generateLog } from "../utils/logger";
 
 export default async function connectionUpdate({
   connection,
@@ -15,103 +17,110 @@ export default async function connectionUpdate({
   qr,
 }: BaileysEventMap["connection.update"]) {
   if (qr) {
-    const qrCode = await QRCode.toString(qr, {
-      type: "terminal",
-      small: true,
-    });
+    const [qrTerminal, qrDataUrl] = await Promise.all([
+      QRCode.toString(qr, { type: "terminal", small: true }),
+      QRCode.toDataURL(qr, { margin: 2, width: 320 }),
+    ]);
+
+    Server.updateBotState({ qr, qrDataUrl, connection: "connecting" });
+
     generateLog(
       { type: "info", eventName: "connection.update" },
-      "Scan this QR Code:\n",
-      qrCode,
+      "Scan this QR Code (atau buka Dashboard Web):\n",
+      qrTerminal
     );
+
     if (
       process.env.PHONE_NUMBER &&
       !sock.user &&
       !sock.authState.creds.registered
     ) {
-      generateLog(
-        { type: "info", eventName: "connection.update" },
-        "New session detected. clearing messages data...",
-      );
-      progressBar(0, 1, Date.now(), { title: "Clearing messages data..." });
-      await Bun.write("./messages.json", "[]");
-      progressBar(1, 1, Date.now(), { title: "Clearing messages data..." });
-      generateLog(
-        { type: "info", eventName: "connection.update" },
-        "Messages data cleared.",
-      );
       try {
         const phoneNumber = process.env.PHONE_NUMBER;
         generateLog(
           { type: "info", eventName: "connection.update" },
-          `Requesting pairing code for ${phoneNumber}...`,
+          `Requesting pairing code for ${phoneNumber}...`
         );
-        const code = await sock.requestPairingCode(phoneNumber, "SIPILDEV");
+        const code = await requestBotPairingCode(phoneNumber, "SIPILDEV");
         generateLog(
-          { type: "info", eventName: "connection.update" },
-          `Your Pairing code: ${code}`,
+          { type: "success", eventName: "connection.update" },
+          `Your Pairing Code: ${code}`
         );
       } catch (error) {
         generateLog(
           { type: "error", eventName: "connection.update" },
           "Failed to request pairing code:",
-          error,
+          error
         );
       }
     }
   }
 
   if (connection) {
-    Server.botState = { ...Server.botState, connection };
-  }
-  if (lastDisconnect) {
-    Server.botState = { ...Server.botState, lastDisconnect };
+    Server.updateBotState({
+      connection,
+      ...(lastDisconnect ? { lastDisconnect } : {}),
+    });
   }
 
   if (connection === "close") {
+    sock.ready = false;
     const reason = (lastDisconnect?.error as Boom)?.output?.statusCode;
     const shouldReconnect = reason !== DisconnectReason.loggedOut;
-    generateLog(
-      { type: "warn", eventName: "connection.update" },
-      "Connection closed. Reason:",
-      reason,
-    );
 
     generateLog(
       { type: "warn", eventName: "connection.update" },
-      `Connection closed due to: ${lastDisconnect?.error}, reconnecting: ${shouldReconnect}`,
+      `Connection closed (reason: ${reason ?? "unknown"}), reconnecting: ${shouldReconnect}`
     );
 
     if (reason === 405) {
       generateLog(
         { type: "warn", eventName: "connection.update" },
-        "Deleting baileys_auth_session...",
+        "Connection failure 405: clearing SQLite auth state..."
       );
-      rmSync("./baileys_auth_session", { recursive: true, force: true });
+      clearActiveAuthState();
     }
 
     if (shouldReconnect) {
-      connectToWhatsApp();
+      await Bun.sleep(2000);
+      connectToWhatsApp().catch((err) =>
+        generateLog(
+          { type: "error", eventName: "connection.update" },
+          "Reconnect failed:",
+          err
+        )
+      );
     } else {
       generateLog(
         { type: "error", eventName: "connection.update" },
-        "Connection closed. You are logged out and will not be reconnected.",
-        "Clearing credentials and messages...",
+        "Logged out from WhatsApp. Clearing SQLite auth state & messages..."
       );
-      progressBar(0, 2, Date.now(), { title: "Clearing credentials..." });
-      rmSync("./baileys_auth_session", { recursive: true, force: true });
-      progressBar(1, 2, Date.now(), { title: "Clearing messages..." });
-      await Bun.write("./messages.json", "[]");
-      progressBar(2, 2, Date.now(), { title: "Clearing messages..." });
-      generateLog({ type: "success", eventName: "connection.update" }, "Done.");
+      clearActiveAuthState();
+      Messages.clearAll();
+      Server.updateBotState({
+        connection: "close",
+        qr: undefined,
+        qrDataUrl: undefined,
+        pairingCode: undefined,
+        user: undefined,
+      });
     }
   }
 
   if (connection === "open") {
+    sock.ready = true;
+    Server.updateBotState({
+      connection: "open",
+      qr: undefined,
+      qrDataUrl: undefined,
+      pairingCode: undefined,
+      user: sock.user
+        ? { id: sock.user.id, name: sock.user.name }
+        : undefined,
+    });
     generateLog(
       { type: "success", eventName: "connection.update" },
-      "Connection opened successfully.",
+      `Connection opened successfully as ${sock.user?.name || sock.user?.id || "WhatsApp Bot"}.`
     );
-    sock.ready = true;
   }
 }

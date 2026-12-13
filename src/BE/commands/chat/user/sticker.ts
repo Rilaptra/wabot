@@ -1,77 +1,162 @@
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
-import Sticker, { StickerTypes } from "wa-sticker-formatter";
-import { MessageCommands } from "../../../../lib/types";
-import { findMedia, downloadFromUrl } from "../../../utils/whatsapp-helpers";
-import { generateLog } from "../../../utils/logger";
+import type { MessageCommands } from "../../../../lib/types";
+import { config } from "../../../core/config";
 import { Messages } from "../../../services/message-store";
+import {
+  imageToSticker,
+  videoToAnimatedSticker,
+  videoToSoundSticker,
+} from "../../../services/media";
+import { generateLog } from "../../../utils/logger";
+import { findMedia } from "../../../utils/whatsapp-helpers";
 
 export default {
   name: "sticker",
-  description: "Membuat stiker dari gambar, video, gif, atau URL.",
-  aliases: ["s", "stiker"],
+  description:
+    "Ubah gambar, GIF, video, atau URL menjadi stiker statis/animasi (mendukung --crop, --sound, dan Pack | Author).",
+  aliases: ["s", "stiker", "sgif", "svid", "soundsticker"],
   category: ["chat", "group"],
   usage:
-    ".sticker (sambil kirim/balas media) | .sticker <url> | .s | Pack | Author",
+    "sticker [--crop] [--sound] [| Pack | Author] (kirim/balas gambar/video atau sertakan URL)",
   async execute(message, args, chat) {
-    const text =
+    const rawText =
       message.message?.conversation ||
       message.message?.extendedTextMessage?.text ||
       message.message?.imageMessage?.caption ||
       message.message?.videoMessage?.caption ||
       "";
-    const parts = text.split("|").map((part) => part.trim());
-    const packName = parts[1] || "Sticker Maker CMD";
-    const authorName = parts[2] || "Erzy.sh Bot";
+
+    const lowerArgs = args.map((a) => a.toLowerCase());
+    const crop = lowerArgs.includes("--crop") || lowerArgs.includes("-c");
+    const withSound =
+      lowerArgs.includes("--sound") ||
+      lowerArgs.includes("--audio") ||
+      lowerArgs.includes("-a") ||
+      rawText.toLowerCase().includes("soundsticker");
+
+    const parts = rawText.split("|").map((p) => p.trim());
+    const pack = parts[1] || config.stickerPack || "Erzy.sh Stickers";
+    const author = parts[2] || config.stickerAuthor || "Wabot v2";
 
     let mediaBuffer: Buffer | null = null;
+    let isVideo = false;
 
     try {
       const mediaResult = await findMedia(message);
 
       if (mediaResult) {
-        mediaBuffer = await downloadMediaMessage(mediaResult, "buffer", {});
+        isVideo = Boolean(mediaResult.message?.videoMessage);
+        mediaBuffer = (await downloadMediaMessage(
+          mediaResult,
+          "buffer",
+          {}
+        )) as Buffer;
       } else {
-        const url = args.find((arg) => arg.startsWith("http"));
+        const url = args.find((arg) => /^https?:\/\//i.test(arg));
         if (url) {
           await Messages.send(chat.id, {
-            text: "> _Downloading media from URL..._",
+            text: "> _Mengunduh media dari URL..._",
           });
-          mediaBuffer = await downloadFromUrl(url);
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const ct = res.headers.get("content-type") || "";
+          isVideo =
+            ct.includes("video") ||
+            ct.includes("gif") ||
+            /\.(mp4|webm|mov|mkv|gif)(\?|$)/i.test(url);
+          mediaBuffer = Buffer.from(await res.arrayBuffer());
         }
       }
 
       if (!mediaBuffer) {
-        return await Messages.send(chat.id, {
-          text: "> _Send/reply to an image/video/gif, or provide a URL to create a sticker._",
-        });
+        await Messages.send(
+          chat.id,
+          {
+            text: `> _Kirim atau balas gambar/video/GIF, atau sertakan URL._\n\n*Contoh:*\n• \`${config.prefix[0]}s\` (stiker biasa/animasi)\n• \`${config.prefix[0]}s --crop\` (potong penuh 1:1)\n• \`${config.prefix[0]}s --sound\` (stiker animasi + audio)\n• \`${config.prefix[0]}s | Pack Ku | Author\``,
+          },
+          true,
+          { quoted: message }
+        );
+        return;
       }
 
       await Messages.send(chat.id, {
-        text: "> _Processing sticker, please wait..._ ✨",
+        text: isVideo
+          ? withSound
+            ? "> _Memproses stiker animasi + audio..._ 🔊✨"
+            : "> _Memproses stiker animasi..._ 🎬✨"
+          : "> _Memproses stiker..._ ✨",
       });
 
-      const sticker = new Sticker(mediaBuffer, {
-        pack: packName,
-        author: authorName,
-        type: StickerTypes.FULL,
-        quality: 50,
-      });
+      if (isVideo) {
+        if (withSound) {
+          const bundle = await videoToSoundSticker(mediaBuffer, {
+            pack,
+            author,
+            crop,
+          });
 
-      const stickerBuffer = await sticker.toBuffer();
+          await Messages.send(
+            chat.id,
+            { sticker: bundle.sticker },
+            true,
+            { quoted: message }
+          );
 
+          if (bundle.audio) {
+            await Messages.send(
+              chat.id,
+              {
+                audio: bundle.audio,
+                mimetype: "audio/ogg; codecs=opus",
+                ptt: true,
+              },
+              true,
+              { quoted: message }
+            );
+          } else {
+            await Messages.send(chat.id, {
+              text: "> _Video tidak memiliki track audio, stiker animasi tetap dikirim._",
+            });
+          }
+        } else {
+          const stickerBuf = await videoToAnimatedSticker(mediaBuffer, {
+            pack,
+            author,
+            crop,
+          });
+          await Messages.send(
+            chat.id,
+            { sticker: stickerBuf },
+            true,
+            { quoted: message }
+          );
+        }
+      } else {
+        const stickerBuf = await imageToSticker(mediaBuffer, {
+          pack,
+          author,
+          crop,
+        });
+        await Messages.send(
+          chat.id,
+          { sticker: stickerBuf },
+          true,
+          { quoted: message }
+        );
+      }
+    } catch (error) {
+      generateLog({ type: "error", system: "sticker" }, error);
       await Messages.send(
         chat.id,
         {
-          sticker: stickerBuffer,
+          text: `> _Gagal membuat stiker: ${
+            error instanceof Error ? error.message : "Terjadi kesalahan."
+          }_`,
         },
         true,
-        { quoted: message },
+        { quoted: message }
       );
-    } catch (error) {
-      generateLog({ type: "error", system: "sticker" }, error);
-      await Messages.send(chat.id, {
-        text: "> _An error occurred while creating the sticker._",
-      });
     }
   },
 } as MessageCommands;

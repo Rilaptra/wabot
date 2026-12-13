@@ -1,5 +1,5 @@
 import chalk from "chalk";
-import type { CallableWithSingleStringArg } from "../../lib/types";
+import type { CallableWithSingleStringArg, LogEntry } from "../../lib/types";
 
 const timeFormatter = new Intl.DateTimeFormat("en-US", {
   hour: "2-digit",
@@ -9,9 +9,34 @@ const timeFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Jakarta",
 });
 
-/**
- * Logs a message to the console with a specific type and optional event name.
- */
+const MAX_LOG_BUFFER = 200;
+const logBuffer: LogEntry[] = [];
+const logListeners = new Set<(entry: LogEntry) => void>();
+let nextLogId = 1;
+
+export function getRecentLogs(): LogEntry[] {
+  return [...logBuffer];
+}
+
+export function onLog(listener: (entry: LogEntry) => void): () => void {
+  logListeners.add(listener);
+  return () => logListeners.delete(listener);
+}
+
+function stripAnsi(text: string): string {
+  return text.replace(/\x1b\[[0-9;]*m/g, "");
+}
+
+function stringifyPart(part: unknown): string {
+  if (typeof part === "string") return stripAnsi(part);
+  if (part instanceof Error) return part.stack || part.message;
+  try {
+    return JSON.stringify(part);
+  } catch {
+    return String(part);
+  }
+}
+
 export function generateLog(
   {
     type,
@@ -31,29 +56,51 @@ export function generateLog(
         ? "red"
         : type === "warn"
           ? "yellow"
-          : "green";
+          : type === "debug"
+            ? "blue"
+            : "green";
 
+  const timeStr = timeFormatter.format(new Date());
   const formattedType = `[${chalk[colorForType](type.toUpperCase())}] ${chalk.gray(
-    timeFormatter.format(new Date()),
+    timeStr
   )}`;
   const formattedEventName = eventName ? chalk.green.bold(eventName) : "";
   const formattedSystem = system ? chalk.magenta.bold(system) : "";
 
-  console.log(
-    formattedType,
-    formattedEventName || formattedSystem || message.shift(),
-    ...message,
-  );
+  const label = formattedEventName || formattedSystem;
+  if (label) {
+    console.log(formattedType, label, ...message);
+  } else {
+    console.log(formattedType, ...message);
+  }
+
+  const entry: LogEntry = {
+    id: nextLogId++,
+    timestamp: timeStr,
+    type,
+    source: eventName || system || "app",
+    message: message.map(stringifyPart).join(" "),
+  };
+
+  logBuffer.push(entry);
+  if (logBuffer.length > MAX_LOG_BUFFER) {
+    logBuffer.shift();
+  }
+
+  for (const listener of logListeners) {
+    try {
+      listener(entry);
+    } catch {
+      // Ignore broken listener
+    }
+  }
 }
 
-/**
- * Menampilkan progress bar yang dioptimalkan di terminal.
- */
 export function progressBar(
   current: number,
   total: number,
   timestamp: number,
-  options: { length?: number; title?: string } = {},
+  options: { length?: number; title?: string } = {}
 ) {
   const { length = 25, title = "Task" } = options;
   const elapsedMs = Date.now() - timestamp;
@@ -74,19 +121,19 @@ export function progressBar(
 
   const isComplete = progress >= 1;
   const filledBar = (isComplete ? chalk.green : chalk.magenta)(
-    "━".repeat(filledLength),
+    "━".repeat(filledLength)
   );
   const emptyBar = chalk.gray("━".repeat(emptyLength));
   const bar = `${filledBar}${emptyBar}`;
 
   const percentage = (isComplete ? chalk.green : chalk.magenta)(
-    `${(progress * 100).toFixed(0)}%`,
+    `${(progress * 100).toFixed(0)}%`
   );
 
   generateLog(
     { type: "info", system: "progressBar" },
     `Processing ${chalk.yellow.bold(
-      title,
-    )}... ${bar} ${percentage} ${chalk.cyan(timeString)}`,
+      title
+    )}... ${bar} ${percentage} ${chalk.cyan(timeString)}`
   );
 }
