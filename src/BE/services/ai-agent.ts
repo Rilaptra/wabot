@@ -340,8 +340,12 @@ async function runLiveApiSession(params: {
     const ws = new WebSocket(wsUrl);
 
     ws.onopen = () => {
+      // Native audio Live models (gemini-4-live, gemini-3.8-live, gemini-2.5-flash-native-audio)
+      // reject responseModalities: ["TEXT"] with WebSocket close code 1007.
+      // Always request AUDIO + outputAudioTranscription; when audioOutput is false,
+      // discard PCM chunks and return the clean text transcript to WhatsApp.
       const generationConfig: Record<string, unknown> = {
-        responseModalities: audioOutput ? ["AUDIO"] : ["TEXT"],
+        responseModalities: ["AUDIO"],
         temperature: 0.4,
       };
 
@@ -361,7 +365,7 @@ async function runLiveApiSession(params: {
         systemInstruction: {
           parts: [{ text: systemInstruction }],
         },
-        ...(audioOutput ? { outputAudioTranscription: {} } : {}),
+        outputAudioTranscription: {},
         ...(pcmInput ? { inputAudioTranscription: {} } : {}),
         ...(compactTools.length > 0
           ? { tools: [{ functionDeclarations: compactTools }] }
@@ -530,10 +534,11 @@ async function runLiveApiSession(params: {
 
         if (Array.isArray(serverContent.modelTurn?.parts)) {
           for (const part of serverContent.modelTurn.parts) {
-            if (part.text) {
+            if (part.text && !(part as { thought?: boolean }).thought) {
               textChunks.push(part.text);
             }
             if (
+              audioOutput &&
               part.inlineData?.data &&
               part.inlineData.mimeType?.startsWith("audio/")
             ) {
