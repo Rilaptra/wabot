@@ -372,7 +372,29 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
       "{p}ai --allow-write buat catatan judul Belanja isi Kopi dan Susu",
     ],
     notes: [
-      "Membutuhkan GEMINI_API_KEY di .env (opsional GEMINI_MODEL, default gemini-2.5-flash).",
+      "Set GEMINI_API_KEY lewat `{p}env set GEMINI_API_KEY <key>` (DM) atau halaman /wabot.",
+    ],
+  },
+  env: {
+    summary:
+      "Atur .env Wabot secara live & sinkron terenkripsi dengan website Erzysh (/wabot).",
+    options: [
+      {
+        flag: "list",
+        desc: "Lihat daftar key .env beserta status & nilai ter-masking.",
+      },
+      {
+        flag: "set <KEY> <VALUE>",
+        desc: "Simpan & aktifkan live (khusus DM / personal chat).",
+      },
+      { flag: "del <KEY>", desc: "Hapus key dari lokal & cloud (khusus DM)." },
+      { flag: "pull", desc: "Tarik ulang .env terbaru dari website Erzysh." },
+    ],
+    examples: [
+      "{p}env list",
+      "{p}env set GEMINI_API_KEY AIzaSy...",
+      "{p}env set GEMINI_MODEL gemini-2.5-flash",
+      "{p}env del ERZYSH_MCP_TOKEN",
     ],
   },
   help: {
@@ -417,6 +439,7 @@ export default {
         "ghost",
         "site",
         "ai",
+        "env",
       ]);
       const groups: Record<string, MessageCommands[]> = {
         "🌐 Integrasi Erzysh & MCP": [],

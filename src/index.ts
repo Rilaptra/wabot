@@ -10,6 +10,7 @@ import {
 } from "./BE/core/auth-sync";
 import { connectToWhatsApp } from "./BE/core/bot";
 import { loadConfig } from "./BE/core/config";
+import { pullRemoteBotEnv } from "./BE/core/env-store";
 import { Server } from "./BE/core/server";
 import { closeDatabase } from "./BE/services/database";
 import { generateLog, progressBar } from "./BE/utils/logger";
@@ -48,6 +49,7 @@ async function main() {
   progressBar(1, 3, timestamp, { title: "Syncing Auth & Connecting WhatsApp" });
   await pullRemoteAuthState();
   await pullRemoteBotConfig();
+  await pullRemoteBotEnv();
   const botInstance = await connectToWhatsApp();
 
   progressBar(3, 3, timestamp, { title: "Wabot v2 Ready!" });

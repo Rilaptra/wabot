@@ -13,6 +13,7 @@ import { generateLog, getRecentLogs, onLog } from "../utils/logger";
 import { getCommandStats, getDbStats } from "../services/database";
 import { Messages } from "../services/message-store";
 import { flushRemoteAuthState, getAuthSyncStatus } from "./auth-sync";
+import { applyEnvChanges, getEnvOverview } from "./env-store";
 
 const DASHBOARD_HTML_PATH = path.resolve(
   import.meta.dir,
@@ -234,6 +235,41 @@ export class Server {
 
         if (pathname === "/api/logs" && req.method === "GET") {
           return json({ success: true, data: getRecentLogs() });
+        }
+
+        if (pathname === "/api/env" && req.method === "GET") {
+          return json({ success: true, data: getEnvOverview() });
+        }
+
+        if (pathname === "/api/env" && req.method === "PUT") {
+          try {
+            const body = (await req.json()) as {
+              set?: Record<string, string>;
+              unset?: string[];
+            };
+            const result = await applyEnvChanges({
+              set: body.set,
+              unset: body.unset,
+            });
+            return json({
+              success: true,
+              data: {
+                ...result,
+                entries: getEnvOverview(),
+              },
+            });
+          } catch (error) {
+            return json(
+              {
+                success: false,
+                message:
+                  error instanceof Error
+                    ? error.message
+                    : "Invalid env payload",
+              },
+              400,
+            );
+          }
         }
 
         if (pathname === "/api/config" && req.method === "GET") {
