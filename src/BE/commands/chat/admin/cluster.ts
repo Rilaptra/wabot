@@ -109,7 +109,9 @@ export default {
 
       const standbyList =
         data.standbyDevices && data.standbyDevices.length > 0
-          ? data.standbyDevices.map((d) => `${d.deviceName} (P${d.priority})`).join(", ")
+          ? data.standbyDevices
+              .map((d) => `${d.deviceName} (P${d.priority})`)
+              .join(", ")
           : "Tidak ada";
 
       const lines = [

@@ -28,20 +28,28 @@ export default {
 
     let mode = (args[0] || "").toLowerCase();
     if (!mode) {
-      if (rawText.includes("jadwal") || rawText.includes("kuliah")) mode = "jadwal";
+      if (rawText.includes("jadwal") || rawText.includes("kuliah"))
+        mode = "jadwal";
       else if (rawText.includes("tugas")) mode = "tugas";
       else mode = "overview";
     }
 
     try {
-      const res = await fetch(`${hubUrl}/api/wabot/academic?mode=${encodeURIComponent(mode)}`, {
-        headers: { "x-ghost-secret": secret },
-        signal: AbortSignal.timeout(10_000),
-      });
+      const res = await fetch(
+        `${hubUrl}/api/wabot/academic?mode=${encodeURIComponent(mode)}`,
+        {
+          headers: { "x-ghost-secret": secret },
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
-      const data = (await res.json()) as { ok?: boolean; text?: string; error?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        text?: string;
+        error?: string;
+      };
       if (!data.ok || !data.text) {
         throw new Error(data.error || "Respons kosong dari Erzysh");
       }

@@ -38,7 +38,9 @@ export default {
 
     try {
       if (urlArg) {
-        await Messages.send(chat.id, { text: "> _Mengunduh gambar dari URL..._" });
+        await Messages.send(chat.id, {
+          text: "> _Mengunduh gambar dari URL..._",
+        });
         inputBuffer = await downloadFromUrl(urlArg);
       } else {
         const stickerMsg = await findSticker(message);
@@ -52,18 +54,22 @@ export default {
               text: `> _Balas stiker/gambar atau berikan URL._\n*Contoh:* \`${config.prefix[0]}toimg png\` atau \`${config.prefix[0]}toimg jpg 1024\``,
             },
             true,
-            { quoted: message }
+            { quoted: message },
           );
           return;
         }
 
-        inputBuffer = (await downloadMediaMessage(target, "buffer", {})) as Buffer;
+        inputBuffer = (await downloadMediaMessage(
+          target,
+          "buffer",
+          {},
+        )) as Buffer;
       }
 
       const output = await convertImageFormat(
         inputBuffer,
         formatArg as ImageFormat,
-        { width: widthArg, quality: 92 }
+        { width: widthArg, quality: 92 },
       );
 
       await Messages.send(
@@ -75,7 +81,7 @@ export default {
           } ✅`,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     } catch (error) {
       await Messages.send(
@@ -86,7 +92,7 @@ export default {
           }_`,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     }
   },

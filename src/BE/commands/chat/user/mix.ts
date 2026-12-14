@@ -7,10 +7,7 @@ import {
 import type { MessageCommands } from "../../../../lib/types";
 import { sock } from "../../../core/bot";
 import { config } from "../../../core/config";
-import {
-  mixToSoundSticker,
-  mixVisualWithAudio,
-} from "../../../services/media";
+import { mixToSoundSticker, mixVisualWithAudio } from "../../../services/media";
 import { Messages } from "../../../services/message-store";
 import { generateLog } from "../../../utils/logger";
 import {
@@ -71,7 +68,7 @@ export default {
         chat.id,
         { text: "> _Sesi `.mix` dibatalkan._" },
         true,
-        { quoted: message }
+        { quoted: message },
       );
       return;
     }
@@ -106,7 +103,7 @@ export default {
         const buf = (await downloadMediaMessage(
           mediaMsg,
           "buffer",
-          {}
+          {},
         )) as Buffer;
         if (visual && !audio) {
           audio = buf;
@@ -117,7 +114,7 @@ export default {
         const buf = (await downloadMediaMessage(
           mediaMsg,
           "buffer",
-          {}
+          {},
         )) as Buffer;
         visual = { buffer: buf, type: "image" };
       } else if (stickerMsg?.message?.stickerMessage) {
@@ -136,13 +133,16 @@ export default {
       const urlArg = args.find((a) => /^https?:\/\//i.test(a));
       if (urlArg) {
         const res = await fetch(urlArg);
-        if (!res.ok) throw new Error(`Gagal mengunduh URL (HTTP ${res.status})`);
+        if (!res.ok)
+          throw new Error(`Gagal mengunduh URL (HTTP ${res.status})`);
         const ct = (res.headers.get("content-type") || "").toLowerCase();
         const buf = Buffer.from(await res.arrayBuffer());
         const isAudioUrl =
-          ct.includes("audio") || /\.(mp3|ogg|opus|wav|m4a|aac)(\?|$)/i.test(urlArg);
+          ct.includes("audio") ||
+          /\.(mp3|ogg|opus|wav|m4a|aac)(\?|$)/i.test(urlArg);
         const isVideoUrl =
-          ct.includes("video") || /\.(mp4|webm|mov|mkv|gif)(\?|$)/i.test(urlArg);
+          ct.includes("video") ||
+          /\.(mp4|webm|mov|mkv|gif)(\?|$)/i.test(urlArg);
 
         if (isAudioUrl || (visual && !audio && isVideoUrl)) {
           audio = buf;
@@ -171,14 +171,17 @@ export default {
             ].join("\n"),
           },
           true,
-          { quoted: message }
+          { quoted: message },
         );
         return;
       }
 
       if (!visual || !audio) {
         if (existing) clearTimeout(existing.timer);
-        const timer = setTimeout(() => pendingMixes.delete(senderKey), SESSION_TTL_MS);
+        const timer = setTimeout(
+          () => pendingMixes.delete(senderKey),
+          SESSION_TTL_MS,
+        );
 
         pendingMixes.set(senderKey, {
           visual,
@@ -203,8 +206,10 @@ export default {
 
       const finalSticker = asSticker || Boolean(existing?.asSticker);
       const finalCrop = crop || Boolean(existing?.crop);
-      const finalPack = packArg || existing?.pack || config.stickerPack || "Erzy.sh Stickers";
-      const finalAuthor = authorArg || existing?.author || config.stickerAuthor || "Wabot v2";
+      const finalPack =
+        packArg || existing?.pack || config.stickerPack || "Erzy.sh Stickers";
+      const finalAuthor =
+        authorArg || existing?.author || config.stickerAuthor || "Wabot v2";
       clearSession(senderKey);
 
       await Messages.send(chat.id, {
@@ -224,7 +229,7 @@ export default {
         const [stickerMedia, audioMedia] = await Promise.all([
           prepareWAMessageMedia(
             { sticker: bundle.sticker, isAnimated: visual.type === "video" },
-            { upload: sock.waUploadToServer }
+            { upload: sock.waUploadToServer },
           ),
           prepareWAMessageMedia(
             {
@@ -233,7 +238,7 @@ export default {
               ptt: false,
               seconds: bundle.seconds,
             },
-            { upload: sock.waUploadToServer }
+            { upload: sock.waUploadToServer },
           ),
         ]);
 
@@ -262,7 +267,7 @@ export default {
           {
             userJid: sock.user?.id || "",
             quoted: message,
-          }
+          },
         );
 
         await sock.relayMessage(chat.id, waMsg.message!, {
@@ -283,7 +288,7 @@ export default {
             caption: "Berhasil digabungkan dengan audio custom! 🎬🔊",
           },
           true,
-          { quoted: message }
+          { quoted: message },
         );
       }
     } catch (error) {
@@ -296,7 +301,7 @@ export default {
           }_`,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     }
   },

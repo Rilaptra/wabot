@@ -4,7 +4,8 @@ import { Messages } from "../../../services/message-store";
 
 export default {
   name: "tagall",
-  description: "Mention semua anggota grup sekaligus (pakai alias hidetag untuk mention tersembunyi).",
+  description:
+    "Mention semua anggota grup sekaligus (pakai alias hidetag untuk mention tersembunyi).",
   aliases: ["hidetag", "everyone", "mentionall"],
   category: ["group"],
   usage: "tagall [pesan]",

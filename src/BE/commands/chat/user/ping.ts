@@ -17,7 +17,8 @@ function formatUptime(ms: number): string {
 export default {
   name: "ping",
   aliases: ["p", "status", "stats"],
-  description: "Mengecek latensi, uptime, penggunaan RAM, dan status SQLite bot.",
+  description:
+    "Mengecek latensi, uptime, penggunaan RAM, dan status SQLite bot.",
   category: ["chat", "group"],
   usage: "ping",
   async execute(_message, _args, chat) {

@@ -25,7 +25,10 @@ export class Messages {
   private static cacheLimit = 500;
   private static dbLimit = 50_000;
   private static memoryPressureBound = false;
-  public static pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>();
+  public static pendingDeletes = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
 
   private static sendQueue: SendTask[] = [];
   private static isQueueProcessing = false;
@@ -34,15 +37,15 @@ export class Messages {
 
   private static pruneDbIfNeeded(): void {
     const db = getDb();
-    const row = db
-      .query("SELECT COUNT(*) as total FROM messages")
-      .get() as { total: number };
+    const row = db.query("SELECT COUNT(*) as total FROM messages").get() as {
+      total: number;
+    };
     if (row && row.total > this.dbLimit) {
       const excess = row.total - this.dbLimit;
       db.query(
         `DELETE FROM messages WHERE id IN (
            SELECT id FROM messages ORDER BY timestamp ASC LIMIT ?1
-         )`
+         )`,
       ).run(excess);
     }
   }
@@ -71,7 +74,7 @@ export class Messages {
 
       db.query(
         `INSERT OR REPLACE INTO messages (id, remote_jid, from_me, timestamp, payload)
-         VALUES (?1, ?2, ?3, ?4, ?5)`
+         VALUES (?1, ?2, ?3, ?4, ?5)`,
       ).run(
         id,
         message.key.remoteJid ?? null,
@@ -83,14 +86,14 @@ export class Messages {
             message: message.message,
             messageTimestamp: message.messageTimestamp,
           },
-          BufferJSON.replacer
-        )
+          BufferJSON.replacer,
+        ),
       );
     } catch (error) {
       generateLog(
         { type: "error", system: "MessageStore" },
         "Failed to persist message to SQLite:",
-        error
+        error,
       );
     }
   }
@@ -119,7 +122,7 @@ export class Messages {
       try {
         const row = getDb()
           .query<{ payload: string }, [string]>(
-            "SELECT payload FROM messages WHERE id = ?1"
+            "SELECT payload FROM messages WHERE id = ?1",
           )
           .get(id);
         if (row) {
@@ -130,7 +133,7 @@ export class Messages {
         generateLog(
           { type: "error", system: "MessageStore" },
           `Error reading message ${id} from SQLite:`,
-          error
+          error,
         );
       }
     }
@@ -161,14 +164,14 @@ export class Messages {
         const sentMsg = await sock.sendMessage(
           task.jid,
           task.content,
-          task.options
+          task.options,
         );
         task.resolve(sentMsg);
       } catch (error) {
         generateLog(
           { type: "error", system: "MessageQueue" },
           `Failed to send message to ${task.jid}:`,
-          error
+          error,
         );
         task.reject(error);
       }
@@ -181,14 +184,14 @@ export class Messages {
     jid: string,
     content: AnyMessageContent,
     _isSystemMsg = true,
-    options?: MiscMessageGenerationOptions
+    options?: MiscMessageGenerationOptions,
   ): Promise<WAMessage | undefined> {
     return new Promise((resolve, reject) => {
       if (!sock || typeof sock.sendMessage !== "function") {
         return reject(
           new Error(
-            "MessageStore is not bound to an active socket yet. Cannot send message."
-          )
+            "MessageStore is not bound to an active socket yet. Cannot send message.",
+          ),
         );
       }
 
@@ -216,7 +219,7 @@ export class Messages {
         }
         generateLog(
           { type: "warn", system: "MessageStore" },
-          `Memory pressure: evicted ${removed} cached messages.`
+          `Memory pressure: evicted ${removed} cached messages.`,
         );
       });
     }
@@ -229,7 +232,7 @@ export class Messages {
       const db = getDb();
       const stmt = db.query(
         `INSERT OR IGNORE INTO messages (id, remote_jid, from_me, timestamp, payload)
-         VALUES (?1, ?2, ?3, ?4, ?5)`
+         VALUES (?1, ?2, ?3, ?4, ?5)`,
       );
       const tx = db.transaction(() => {
         for (const msg of messages) {
@@ -249,8 +252,8 @@ export class Messages {
                 message: msg.message,
                 messageTimestamp: msg.messageTimestamp,
               },
-              BufferJSON.replacer
-            )
+              BufferJSON.replacer,
+            ),
           );
         }
       });
@@ -258,7 +261,7 @@ export class Messages {
       this.pruneDbIfNeeded();
       generateLog(
         { type: "info", system: "MessageStore" },
-        `Synced ${messages.length} historical messages into SQLite.`
+        `Synced ${messages.length} historical messages into SQLite.`,
       );
     });
 
@@ -272,7 +275,7 @@ export class Messages {
 
     generateLog(
       { type: "success", system: "MessageStore" },
-      "SQLite message store bound."
+      "SQLite message store bound.",
     );
   }
 }

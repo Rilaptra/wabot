@@ -11,7 +11,7 @@ export type BaileysSocket = WASocket & {
   ready: boolean;
   requestPairingCode: (
     phoneNumber: string,
-    custom_pairing_code?: string
+    custom_pairing_code?: string,
   ) => Promise<string>;
 };
 
@@ -102,7 +102,7 @@ export interface MessageCommands {
     message: WAMessage,
     args: string[],
     chat: Chat,
-    messages: WAMessage[]
+    messages: WAMessage[],
   ) => Promise<void>;
 }
 

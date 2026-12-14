@@ -48,12 +48,12 @@ Buka **`http://localhost:3000`** di browser untuk memantau dashboard, scan QR Co
 
 ## Skrip NPM / Bun
 
-| Perintah | Fungsi |
-| --- | --- |
-| `bun run dev` | Menjalankan bot dengan `bun --watch` |
-| `bun start` | Menjalankan bot di mode produksi |
+| Perintah            | Fungsi                                          |
+| ------------------- | ----------------------------------------------- |
+| `bun run dev`       | Menjalankan bot dengan `bun --watch`            |
+| `bun start`         | Menjalankan bot di mode produksi                |
 | `bun run typecheck` | Pengecekan tipe TypeScript native (`bun check`) |
-| `bun run fmt` | Format kode otomatis (`bun fmt`) |
+| `bun run fmt`       | Format kode otomatis (`bun fmt`)                |
 
 ## Daftar Command
 
@@ -61,54 +61,54 @@ Prefix default: `.`, `!`, `/` (bisa diubah lewat `config.json`, tab **Config** d
 
 ### Media & Stiker
 
-| Command | Alias | Deskripsi | Contoh |
-| --- | --- | --- | --- |
-| `.sticker` | `s`, `stiker`, `sgif`, `svid`, `soundsticker` | Ubah gambar/GIF/video/URL ke stiker statis/animasi | `.s --crop`, `.s --sound`, `.s \| Pack \| Author` |
-| `.toimg` | `image`, `toimage`, `img` | Ubah stiker/gambar/URL ke PNG, JPG, atau WEBP | `.toimg png 1024` |
-| `.tovid` | `gif`, `togif`, `tomp4`, `video` | Ubah stiker animasi/video/URL ke MP4 atau GIF | `.tovid`, `.togif`, `.tovid --mute` |
-| `.steal` | `wm`, `take`, `exif` | Ganti Pack & Author stiker secara instan | `.steal Pack Ku \| Erzy` |
-| `.toaudio` | `mp3`, `vn`, `ptt`, `tomp3` | Ekstrak audio MP3 atau Voice Note dari video | `.toaudio`, `.toaudio --vn` |
-| `.mix` | `merge`, `dub`, `soundmix`, `addaudio` | Gabungkan gambar/video/stiker + audio custom ke MP4 atau Native Sound Sticker | `.mix`, `.mix sticker`, `.mix crop` |
-| `.qr` | `qrcode`, `makeqr` | Buat gambar QR Code dari teks/URL | `.qr https://github.com/Rilaptra/wabot` |
+| Command    | Alias                                         | Deskripsi                                                                     | Contoh                                            |
+| ---------- | --------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------- |
+| `.sticker` | `s`, `stiker`, `sgif`, `svid`, `soundsticker` | Ubah gambar/GIF/video/URL ke stiker statis/animasi                            | `.s --crop`, `.s --sound`, `.s \| Pack \| Author` |
+| `.toimg`   | `image`, `toimage`, `img`                     | Ubah stiker/gambar/URL ke PNG, JPG, atau WEBP                                 | `.toimg png 1024`                                 |
+| `.tovid`   | `gif`, `togif`, `tomp4`, `video`              | Ubah stiker animasi/video/URL ke MP4 atau GIF                                 | `.tovid`, `.togif`, `.tovid --mute`               |
+| `.steal`   | `wm`, `take`, `exif`                          | Ganti Pack & Author stiker secara instan                                      | `.steal Pack Ku \| Erzy`                          |
+| `.toaudio` | `mp3`, `vn`, `ptt`, `tomp3`                   | Ekstrak audio MP3 atau Voice Note dari video                                  | `.toaudio`, `.toaudio --vn`                       |
+| `.mix`     | `merge`, `dub`, `soundmix`, `addaudio`        | Gabungkan gambar/video/stiker + audio custom ke MP4 atau Native Sound Sticker | `.mix`, `.mix sticker`, `.mix crop`               |
+| `.qr`      | `qrcode`, `makeqr`                            | Buat gambar QR Code dari teks/URL                                             | `.qr https://github.com/Rilaptra/wabot`           |
 
 > **Native Sound Sticker (`.s sound`)**: Menggunakan format native WhatsApp `audioStickerMessage` (`stickerMessage` WebP animasi + `audioMessage` OGG Opus tertanam di dalam 1 stiker bersuara).
 
 ### Utilitas & Grup
 
-| Command | Alias | Deskripsi |
-| --- | --- | --- |
-| `.help` | `menu`, `h` | Tampilkan daftar command atau detail `.help <command>` |
-| `.ping` | `p`, `status`, `stats` | Cek latensi, uptime, RAM, dan statistik SQLite |
-| `.tagall` | `hidetag`, `everyone`, `mentionall` | Mention semua anggota grup (pakai `.hidetag` untuk tersembunyi) |
-| `.groupinfo` | `ginfo`, `info` | Info detail grup atau personal chat |
-| `.fetch` | — | Ambil respons HTTP dari URL |
-| `.quote` | — | Ambil kutipan acak |
-| `.spam` | — | Kirim pesan berulang |
+| Command      | Alias                               | Deskripsi                                                       |
+| ------------ | ----------------------------------- | --------------------------------------------------------------- |
+| `.help`      | `menu`, `h`                         | Tampilkan daftar command atau detail `.help <command>`          |
+| `.ping`      | `p`, `status`, `stats`              | Cek latensi, uptime, RAM, dan statistik SQLite                  |
+| `.tagall`    | `hidetag`, `everyone`, `mentionall` | Mention semua anggota grup (pakai `.hidetag` untuk tersembunyi) |
+| `.groupinfo` | `ginfo`, `info`                     | Info detail grup atau personal chat                             |
+| `.fetch`     | —                                   | Ambil respons HTTP dari URL                                     |
+| `.quote`     | —                                   | Ambil kutipan acak                                              |
+| `.spam`      | —                                   | Kirim pesan berulang                                            |
 
 ### Admin Only
 
-| Command | Alias | Deskripsi |
-| --- | --- | --- |
+| Command    | Alias          | Deskripsi                                                         |
+| ---------- | -------------- | ----------------------------------------------------------------- |
 | `.dbstats` | `db`, `sqlite` | Statistik database SQLite (ukuran, auth keys, pesan, top command) |
-| `.admin` | — | Kelola daftar nomor admin bot |
-| `.prefix` | — | Kelola prefix command bot |
-| `.eval` | — | Evaluasi ekspresi JavaScript/TypeScript (khusus admin) |
+| `.admin`   | —              | Kelola daftar nomor admin bot                                     |
+| `.prefix`  | —              | Kelola prefix command bot                                         |
+| `.eval`    | —              | Evaluasi ekspresi JavaScript/TypeScript (khusus admin)            |
 
 ## API & WebSocket Dashboard
 
-| Method | Endpoint | Deskripsi |
-| --- | --- | --- |
-| `GET` | `/` | Halaman Web Control Center (`src/FE/dashboard.html`) |
-| `WS` | `/ws` | Stream status bot, metrik sistem, dan log real-time |
-| `GET` | `/api/status` | Status koneksi, uptime, RAM, dan statistik SQLite |
-| `GET` | `/api/commands` | Daftar command beserta jumlah eksekusi |
-| `GET` | `/api/logs` | Riwayat log terbaru |
-| `GET` / `PUT` | `/api/config` | Baca atau perbarui `config.json` secara live |
-| `POST` | `/api/bot/login` | Mulai koneksi WhatsApp |
-| `POST` | `/api/bot/pairing` | Minta Pairing Code (`{ "phoneNumber": "628xxx" }`) |
-| `POST` | `/api/bot/restart` | Restart koneksi socket bot |
-| `POST` | `/api/bot/logout` | Logout WhatsApp & bersihkan sesi SQLite |
-| `POST` | `/api/bot/send` | Kirim pesan cepat (`{ "to": "628xxx", "text": "..." }`) |
+| Method        | Endpoint           | Deskripsi                                               |
+| ------------- | ------------------ | ------------------------------------------------------- |
+| `GET`         | `/`                | Halaman Web Control Center (`src/FE/dashboard.html`)    |
+| `WS`          | `/ws`              | Stream status bot, metrik sistem, dan log real-time     |
+| `GET`         | `/api/status`      | Status koneksi, uptime, RAM, dan statistik SQLite       |
+| `GET`         | `/api/commands`    | Daftar command beserta jumlah eksekusi                  |
+| `GET`         | `/api/logs`        | Riwayat log terbaru                                     |
+| `GET` / `PUT` | `/api/config`      | Baca atau perbarui `config.json` secara live            |
+| `POST`        | `/api/bot/login`   | Mulai koneksi WhatsApp                                  |
+| `POST`        | `/api/bot/pairing` | Minta Pairing Code (`{ "phoneNumber": "628xxx" }`)      |
+| `POST`        | `/api/bot/restart` | Restart koneksi socket bot                              |
+| `POST`        | `/api/bot/logout`  | Logout WhatsApp & bersihkan sesi SQLite                 |
+| `POST`        | `/api/bot/send`    | Kirim pesan cepat (`{ "to": "628xxx", "text": "..." }`) |
 
 ## Struktur Proyek
 

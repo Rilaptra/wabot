@@ -55,13 +55,17 @@ export async function connectToWhatsApp(): Promise<BaileysSocket> {
 
 export async function requestBotPairingCode(
   phoneNumber: string,
-  customCode = "SIPILDEV"
+  customCode = "SIPILDEV",
 ): Promise<string> {
   const sanitized = phoneNumber.replace(/\D/g, "");
   if (!sanitized || sanitized.length < 10) {
     throw new Error("Nomor HP tidak valid (contoh: 6281234567890).");
   }
-  if (Server.botState.connection === "close" || !sock || typeof sock.requestPairingCode !== "function") {
+  if (
+    Server.botState.connection === "close" ||
+    !sock ||
+    typeof sock.requestPairingCode !== "function"
+  ) {
     await connectToWhatsApp();
     await Bun.sleep(2000);
   }
@@ -138,13 +142,13 @@ async function loadCommands(): Promise<void> {
 
     generateLog(
       { type: "info", system: "loadCommands" },
-      `Loaded ${counter.total} commands (${counter.group} group, ${counter.chat} chat).`
+      `Loaded ${counter.total} commands (${counter.group} group, ${counter.chat} chat).`,
     );
   } catch (error) {
     generateLog(
       { type: "error", system: "loadCommands" },
       "Error loading commands:",
-      error
+      error,
     );
   }
 }
@@ -160,13 +164,13 @@ async function loadEvents(): Promise<void> {
       try {
         const eventName = path.basename(
           file,
-          path.extname(file)
+          path.extname(file),
         ) as keyof BaileysEventMap;
 
         if (!baileysEvents.includes(eventName)) {
           generateLog(
             { type: "warn", system: "loadEvents" },
-            `Skipping unknown event: ${eventName}`
+            `Skipping unknown event: ${eventName}`,
           );
           continue;
         }
@@ -181,7 +185,7 @@ async function loadEvents(): Promise<void> {
         generateLog(
           { type: "error", system: "loadEvents" },
           `Failed to load event from ${file}:`,
-          error
+          error,
         );
       }
     }
@@ -189,13 +193,13 @@ async function loadEvents(): Promise<void> {
     generateLog(
       { type: "error", system: "loadEvents" },
       "Error scanning events directory:",
-      error
+      error,
     );
   }
 
   generateLog(
     { type: "info", system: "loadEvents" },
-    `Loaded ${loadedCount}/${totalFiles} events.`
+    `Loaded ${loadedCount}/${totalFiles} events.`,
   );
 }
 

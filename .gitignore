@@ -5,6 +5,7 @@ baileys_auth_session/
 baileys.log
 wabot.sqlite
 wabot.sqlite-wal
+debug_sticker/
 wabot.sqlite-shm
 prompt.md
 prompt.json

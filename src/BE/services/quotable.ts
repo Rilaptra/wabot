@@ -20,7 +20,7 @@ export async function getRandomQuote(): Promise<Quote> {
   });
   if (!fallback.ok) {
     throw new Error(
-      `Failed to fetch quote. API responded with status ${fallback.status}`
+      `Failed to fetch quote. API responded with status ${fallback.status}`,
     );
   }
   const arr = (await fallback.json()) as Array<{ q?: string; a?: string }>;

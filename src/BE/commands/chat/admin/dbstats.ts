@@ -4,7 +4,8 @@ import { Messages } from "../../../services/message-store";
 
 export default {
   name: "dbstats",
-  description: "Menampilkan statistik database SQLite (auth keys, pesan, top command).",
+  description:
+    "Menampilkan statistik database SQLite (auth keys, pesan, top command).",
   aliases: ["db", "sqlite"],
   isAdminCommand: true,
   category: ["chat", "group"],
@@ -14,7 +15,9 @@ export default {
     const top = getCommandStats().slice(0, 5);
     const topLines =
       top.length > 0
-        ? top.map((t, i) => `  ${i + 1}. \`${t.command}\` — ${t.count}x`).join("\n")
+        ? top
+            .map((t, i) => `  ${i + 1}. \`${t.command}\` — ${t.count}x`)
+            .join("\n")
         : "  _Belum ada data._";
 
     await Messages.send(chat.id, {

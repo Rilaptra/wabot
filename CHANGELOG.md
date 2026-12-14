@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [2.1.0] - 2026-12-14
+
+### ✨ Added
+
+- Feature commit: "feat(commands): add Erzysh integration commands (.cluster, .erzysh/.jadwal/.tugas) and list them in .help".
+- Feature commit: "feat(help,sync): add comprehensive command guides (flags/examples/notes) and remote config sync".
+- Feature commit: "feat(sync): add encrypted auth-state sync, fencing epoch, 440 guard, and healthcheck API".
+- Feature commit: "feat: add .mix command to combine image/video/sticker with custom audio (MP4 or Native Sound Sticker)".
+- Feature commit: "feat: preserve embedded audio when converting Sound Stickers via .tovid".
+- Feature commit: "feat: send true native WhatsApp Sound Stickers via audioStickerMessage".
+- Feature commit: "feat: Wabot v2 overhaul (bun:sqlite auth, Bun.serve dashboard, Bun.Image, media suite)".
+- Feature commit: "feat: upgrade Baileys v7, replace sharp with Bun.Image, and use bun check/fmt".
+- Added new module/feature file: src/BE/commands/chat/admin/ai.ts.
+- Added new module/feature file: src/BE/commands/chat/admin/ghost.ts.
+
+### 🔧 Changed & Fixed
+
+- Maintenance/fix commit: "fix(pairing): auto-reconnect socket if closed before requesting pairing code".
+- Maintenance/fix commit: "fix: replace deprecated ffmpeg -vsync with -fps_mode passthrough and allow crop/sound flags without --".
+- Maintenance/fix commit: "docs: add comprehensive README.md & commit Baileys v7 LID admin detection fix".
+- Maintenance/fix commit: "refactor: optimize and migrate runtime to Bun (<= v1.4.5)".

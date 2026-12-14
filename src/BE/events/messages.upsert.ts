@@ -24,12 +24,16 @@ function normalizeId(jidOrNumber?: string | null): string | null {
 }
 
 async function resolveSenderIds(
-  m: NonNullable<BaileysEventMap["messages.upsert"]["messages"][number]>
+  m: NonNullable<BaileysEventMap["messages.upsert"]["messages"][number]>,
 ): Promise<{ displayId: string; candidates: Set<string>; rawPrimary: string }> {
   const candidates = new Set<string>();
 
   if (m.key.fromMe) {
-    for (const id of [process.env.PHONE_NUMBER, sock.user?.id, sock.user?.lid]) {
+    for (const id of [
+      process.env.PHONE_NUMBER,
+      sock.user?.id,
+      sock.user?.lid,
+    ]) {
       const norm = normalizeId(id);
       if (norm) candidates.add(norm);
     }
@@ -48,7 +52,8 @@ async function resolveSenderIds(
     resolvedPn = rawPrimary;
   } else if (rawPrimary && isLidUser(rawPrimary)) {
     try {
-      const pn = await sock.signalRepository?.lidMapping?.getPNForLID(rawPrimary);
+      const pn =
+        await sock.signalRepository?.lidMapping?.getPNForLID(rawPrimary);
       if (pn) resolvedPn = pn;
     } catch {
       // Fall back to raw LID if mapping is not yet cached
@@ -73,7 +78,7 @@ async function checkIsAdmin(
   m: NonNullable<BaileysEventMap["messages.upsert"]["messages"][number]>,
   senderCandidates: Set<string>,
   rawPrimary: string,
-  admins: string[]
+  admins: string[],
 ): Promise<boolean> {
   if (m.key.fromMe) return true;
 
@@ -85,11 +90,15 @@ async function checkIsAdmin(
     return true;
   }
 
-  if (rawPrimary && isLidUser(rawPrimary) && sock.signalRepository?.lidMapping) {
+  if (
+    rawPrimary &&
+    isLidUser(rawPrimary) &&
+    sock.signalRepository?.lidMapping
+  ) {
     for (const adminId of normalizedAdmins) {
       try {
         const lid = await sock.signalRepository.lidMapping.getLIDForPN(
-          `${adminId}@s.whatsapp.net`
+          `${adminId}@s.whatsapp.net`,
         );
         const normLid = normalizeId(lid);
         if (normLid && senderCandidates.has(normLid)) {
@@ -104,10 +113,10 @@ async function checkIsAdmin(
   return false;
 }
 
-export default async function messageUpsert({
-  messages,
-}: BaileysEventMap["messages.upsert"]) {
-  const m = messages[0];
+async function handleSingleMessage(
+  m: NonNullable<BaileysEventMap["messages.upsert"]["messages"][number]>,
+  messages: BaileysEventMap["messages.upsert"]["messages"],
+) {
   if (!m || !m.message || !m.key.remoteJid) return;
 
   const chat: Chat = {
@@ -133,7 +142,7 @@ export default async function messageUpsert({
 
   const { prefix, admins } = config;
   const usedPrefix = prefix.find((p) =>
-    new RegExp(`^${escapeRegex(p)}\\s?\\w+`).test(body)
+    new RegExp(`^${escapeRegex(p)}\\s?\\w+`).test(body),
   );
 
   if (!usedPrefix) return;
@@ -171,8 +180,11 @@ export default async function messageUpsert({
   }
 
   // 2. Validasi Role (Admin/User) — mendukung PN & LID (Baileys v7)
-  const { displayId: senderId, candidates: senderCandidates, rawPrimary } =
-    await resolveSenderIds(m);
+  const {
+    displayId: senderId,
+    candidates: senderCandidates,
+    rawPrimary,
+  } = await resolveSenderIds(m);
 
   if (command.isAdminCommand) {
     const isAdmin = await checkIsAdmin(m, senderCandidates, rawPrimary, admins);
@@ -194,7 +206,7 @@ export default async function messageUpsert({
         eventName: "messages.upsert",
         system: "CommandExecution",
       },
-      `[${command.name}] executed by ${senderId} in ${chat.id}`
+      `[${command.name}] executed by ${senderId} in ${chat.id}`,
     );
     await sock.sendPresenceUpdate("paused", chat.id).catch(() => {});
   } catch (error) {
@@ -205,10 +217,19 @@ export default async function messageUpsert({
         system: "CommandExecution",
       },
       `Error executing command [${command.name}]:`,
-      error
+      error,
     );
     await sock.sendMessage(chat.id, {
       text: "> _*Oops, terjadi error saat menjalankan command...*_",
     });
+  }
+}
+
+export default async function messageUpsert({
+  messages,
+}: BaileysEventMap["messages.upsert"]) {
+  for (const m of messages) {
+    if (!m) continue;
+    await handleSingleMessage(m, messages);
   }
 }

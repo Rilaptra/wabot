@@ -21,7 +21,7 @@ export default {
           text: `> _Balas sebuah stiker untuk mengubah watermark-nya._\n*Contoh:* \`${config.prefix[0]}steal Pack Ku | Author\``,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
       return;
     }
@@ -35,16 +35,13 @@ export default {
       const buf = (await downloadMediaMessage(
         stickerMsg,
         "buffer",
-        {}
+        {},
       )) as Buffer;
       const rebranded = addStickerExif(buf, { pack, author });
 
-      await Messages.send(
-        chat.id,
-        { sticker: rebranded },
-        true,
-        { quoted: message }
-      );
+      await Messages.send(chat.id, { sticker: rebranded }, true, {
+        quoted: message,
+      });
     } catch (error) {
       await Messages.send(
         chat.id,
@@ -54,7 +51,7 @@ export default {
           }_`,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     }
   },

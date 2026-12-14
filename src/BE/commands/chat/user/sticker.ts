@@ -65,7 +65,7 @@ export default {
         mediaBuffer = (await downloadMediaMessage(
           mediaResult,
           "buffer",
-          {}
+          {},
         )) as Buffer;
       } else {
         const url = args.find((arg) => /^https?:\/\//i.test(arg));
@@ -91,7 +91,7 @@ export default {
             text: `> _Kirim atau balas gambar/video/GIF, atau sertakan URL._\n\n*Contoh:*\n• \`${config.prefix[0]}s\` (stiker biasa/animasi)\n• \`${config.prefix[0]}s --crop\` (potong penuh 1:1)\n• \`${config.prefix[0]}s --sound\` (stiker animasi + audio)\n• \`${config.prefix[0]}s | Pack Ku | Author\``,
           },
           true,
-          { quoted: message }
+          { quoted: message },
         );
         return;
       }
@@ -116,7 +116,7 @@ export default {
             const [stickerMedia, audioMedia] = await Promise.all([
               prepareWAMessageMedia(
                 { sticker: bundle.sticker, isAnimated: true },
-                { upload: sock.waUploadToServer }
+                { upload: sock.waUploadToServer },
               ),
               prepareWAMessageMedia(
                 {
@@ -125,7 +125,7 @@ export default {
                   ptt: false,
                   seconds: bundle.seconds,
                 },
-                { upload: sock.waUploadToServer }
+                { upload: sock.waUploadToServer },
               ),
             ]);
 
@@ -154,7 +154,7 @@ export default {
               {
                 userJid: sock.user?.id || "",
                 quoted: message,
-              }
+              },
             );
 
             await sock.relayMessage(chat.id, waMsg.message!, {
@@ -162,12 +162,9 @@ export default {
             });
             Messages.add(waMsg);
           } else {
-            await Messages.send(
-              chat.id,
-              { sticker: bundle.sticker },
-              true,
-              { quoted: message }
-            );
+            await Messages.send(chat.id, { sticker: bundle.sticker }, true, {
+              quoted: message,
+            });
             await Messages.send(chat.id, {
               text: "> _Video tidak memiliki track audio, stiker animasi biasa tetap dikirim._",
             });
@@ -178,12 +175,9 @@ export default {
             author,
             crop,
           });
-          await Messages.send(
-            chat.id,
-            { sticker: stickerBuf },
-            true,
-            { quoted: message }
-          );
+          await Messages.send(chat.id, { sticker: stickerBuf }, true, {
+            quoted: message,
+          });
         }
       } else {
         const stickerBuf = await imageToSticker(mediaBuffer, {
@@ -191,12 +185,9 @@ export default {
           author,
           crop,
         });
-        await Messages.send(
-          chat.id,
-          { sticker: stickerBuf },
-          true,
-          { quoted: message }
-        );
+        await Messages.send(chat.id, { sticker: stickerBuf }, true, {
+          quoted: message,
+        });
       }
     } catch (error) {
       generateLog({ type: "error", system: "sticker" }, error);
@@ -208,7 +199,7 @@ export default {
           }_`,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     }
   },

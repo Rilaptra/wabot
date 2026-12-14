@@ -29,7 +29,7 @@ function migrateLegacyMultiFileAuthIfNeeded(legacyDir: string): void {
   try {
     const files = readdirSync(legacyDir).filter((f) => f.endsWith(".json"));
     const upsert = db.query(
-      "INSERT OR REPLACE INTO auth_state (key, value, updated_at) VALUES (?1, ?2, ?3)"
+      "INSERT OR REPLACE INTO auth_state (key, value, updated_at) VALUES (?1, ?2, ?3)",
     );
     const now = Date.now();
 
@@ -39,7 +39,10 @@ function migrateLegacyMultiFileAuthIfNeeded(legacyDir: string): void {
         const keyName =
           file === "creds.json"
             ? CREDS_KEY
-            : file.replace(/\.json$/, "").replace(/__/, "/").replace(/--/, ":");
+            : file
+                .replace(/\.json$/, "")
+                .replace(/__/, "/")
+                .replace(/--/, ":");
         upsert.run(keyName, raw, now);
       }
     });
@@ -47,19 +50,19 @@ function migrateLegacyMultiFileAuthIfNeeded(legacyDir: string): void {
     tx();
     generateLog(
       { type: "success", system: "SQLiteAuth" },
-      `Migrated ${files.length} legacy auth files from ${legacyDir} into wabot.sqlite.`
+      `Migrated ${files.length} legacy auth files from ${legacyDir} into wabot.sqlite.`,
     );
   } catch (error) {
     generateLog(
       { type: "warn", system: "SQLiteAuth" },
       "Failed to migrate legacy auth folder (starting fresh):",
-      error
+      error,
     );
   }
 }
 
 export async function useSQLiteAuthState(
-  legacyDir = path.join(process.cwd(), "baileys_auth_session")
+  legacyDir = path.join(process.cwd(), "baileys_auth_session"),
 ): Promise<{
   state: AuthenticationState;
   saveCreds: () => Promise<void>;
@@ -69,10 +72,10 @@ export async function useSQLiteAuthState(
   migrateLegacyMultiFileAuthIfNeeded(legacyDir);
 
   const selectStmt = db.query<{ value: string }, [string]>(
-    "SELECT value FROM auth_state WHERE key = ?1"
+    "SELECT value FROM auth_state WHERE key = ?1",
   );
   const upsertStmt = db.query(
-    "INSERT OR REPLACE INTO auth_state (key, value, updated_at) VALUES (?1, ?2, ?3)"
+    "INSERT OR REPLACE INTO auth_state (key, value, updated_at) VALUES (?1, ?2, ?3)",
   );
   const deleteStmt = db.query("DELETE FROM auth_state WHERE key = ?1");
 
@@ -99,14 +102,14 @@ export async function useSQLiteAuthState(
     keys: {
       get: async <T extends keyof SignalDataTypeMap>(
         type: T,
-        ids: string[]
+        ids: string[],
       ): Promise<{ [id: string]: SignalDataTypeMap[T] }> => {
         const result: { [id: string]: SignalDataTypeMap[T] } = {};
         for (const id of ids) {
           let value = readData<SignalDataTypeMap[T]>(`${type}:${id}`);
           if (type === "app-state-sync-key" && value) {
             value = proto.Message.AppStateSyncKeyData.fromObject(
-              value as Record<string, unknown>
+              value as Record<string, unknown>,
             ) as unknown as SignalDataTypeMap[T];
           }
           if (value !== null && value !== undefined) {
@@ -132,7 +135,7 @@ export async function useSQLiteAuthState(
                 upsertStmt.run(
                   key,
                   JSON.stringify(value, BufferJSON.replacer),
-                  now
+                  now,
                 );
               }
             }
@@ -152,7 +155,7 @@ export async function useSQLiteAuthState(
     db.exec("DELETE FROM auth_state;");
     generateLog(
       { type: "warn", system: "SQLiteAuth" },
-      "SQLite auth_state cleared."
+      "SQLite auth_state cleared.",
     );
   };
 

@@ -1,5 +1,8 @@
 import type { Boom } from "@hapi/boom";
-import { type BaileysEventMap, DisconnectReason } from "@whiskeysockets/baileys";
+import {
+  type BaileysEventMap,
+  DisconnectReason,
+} from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
 import { Server } from "../core/server";
 import {
@@ -27,7 +30,7 @@ export default async function connectionUpdate({
     generateLog(
       { type: "info", eventName: "connection.update" },
       "Scan this QR Code (atau buka Dashboard Web):\n",
-      qrTerminal
+      qrTerminal,
     );
 
     if (
@@ -39,18 +42,18 @@ export default async function connectionUpdate({
         const phoneNumber = process.env.PHONE_NUMBER;
         generateLog(
           { type: "info", eventName: "connection.update" },
-          `Requesting pairing code for ${phoneNumber}...`
+          `Requesting pairing code for ${phoneNumber}...`,
         );
         const code = await requestBotPairingCode(phoneNumber, "SIPILDEV");
         generateLog(
           { type: "success", eventName: "connection.update" },
-          `Your Pairing Code: ${code}`
+          `Your Pairing Code: ${code}`,
         );
       } catch (error) {
         generateLog(
           { type: "error", eventName: "connection.update" },
           "Failed to request pairing code:",
-          error
+          error,
         );
       }
     }
@@ -72,13 +75,13 @@ export default async function connectionUpdate({
 
     generateLog(
       { type: "warn", eventName: "connection.update" },
-      `Connection closed (reason: ${reason ?? "unknown"}), reconnecting: ${shouldReconnect}`
+      `Connection closed (reason: ${reason ?? "unknown"}), reconnecting: ${shouldReconnect}`,
     );
 
     if (isReplaced) {
       generateLog(
         { type: "warn", eventName: "connection.update" },
-        "Session replaced by another device (440 connectionReplaced). Stopping without reconnect to prevent conflict."
+        "Session replaced by another device (440 connectionReplaced). Stopping without reconnect to prevent conflict.",
       );
       Server.updateBotState({
         connection: "close",
@@ -95,7 +98,7 @@ export default async function connectionUpdate({
     if (reason === 405) {
       generateLog(
         { type: "warn", eventName: "connection.update" },
-        "Connection failure 405: clearing SQLite auth state..."
+        "Connection failure 405: clearing SQLite auth state...",
       );
       clearActiveAuthState();
     }
@@ -106,13 +109,13 @@ export default async function connectionUpdate({
         generateLog(
           { type: "error", eventName: "connection.update" },
           "Reconnect failed:",
-          err
-        )
+          err,
+        ),
       );
     } else {
       generateLog(
         { type: "error", eventName: "connection.update" },
-        "Logged out from WhatsApp. Clearing SQLite auth state & messages..."
+        "Logged out from WhatsApp. Clearing SQLite auth state & messages...",
       );
       clearActiveAuthState();
       Messages.clearAll();
@@ -133,13 +136,11 @@ export default async function connectionUpdate({
       qr: undefined,
       qrDataUrl: undefined,
       pairingCode: undefined,
-      user: sock.user
-        ? { id: sock.user.id, name: sock.user.name }
-        : undefined,
+      user: sock.user ? { id: sock.user.id, name: sock.user.name } : undefined,
     });
     generateLog(
       { type: "success", eventName: "connection.update" },
-      `Connection opened successfully as ${sock.user?.name || sock.user?.id || "WhatsApp Bot"}.`
+      `Connection opened successfully as ${sock.user?.name || sock.user?.id || "WhatsApp Bot"}.`,
     );
   }
 }

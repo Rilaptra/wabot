@@ -3,7 +3,8 @@ import { Messages } from "../../../services/message-store";
 
 export default {
   name: "spam",
-  description: "spam command.",
+  description: "spam command (admin only).",
+  isAdminCommand: true,
   usage: "spam <amount> [message]",
   async execute(message, args, chat) {
     const [amount, ...rest] = args;

@@ -12,12 +12,25 @@ interface CommandGuide {
 
 const COMMAND_GUIDES: Record<string, CommandGuide> = {
   sticker: {
-    summary: "Buat stiker statis, animasi, atau Native Sound Sticker dari gambar/video/URL.",
+    summary:
+      "Buat stiker statis, animasi, atau Native Sound Sticker dari gambar/video/URL.",
     options: [
-      { flag: "crop / --crop / -c", desc: "Potong tengah (1:1 square) agar penuh tanpa ruang kosong." },
-      { flag: "sound / --sound / audio / -a", desc: "Pertahankan audio video sebagai Native WhatsApp Sound Sticker (🔊)." },
-      { flag: "| Pack | Author", desc: "Kustomisasi nama pack & author EXIF stiker." },
-      { flag: "<URL>", desc: "Unduh gambar/video langsung dari tautan jika tidak melampirkan media." },
+      {
+        flag: "crop / --crop / -c",
+        desc: "Potong tengah (1:1 square) agar penuh tanpa ruang kosong.",
+      },
+      {
+        flag: "sound / --sound / audio / -a",
+        desc: "Pertahankan audio video sebagai Native WhatsApp Sound Sticker (🔊).",
+      },
+      {
+        flag: "| Pack | Author",
+        desc: "Kustomisasi nama pack & author EXIF stiker.",
+      },
+      {
+        flag: "<URL>",
+        desc: "Unduh gambar/video langsung dari tautan jika tidak melampirkan media.",
+      },
     ],
     examples: [
       "{p}s (kirim/reply gambar atau video)",
@@ -31,12 +44,25 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
     ],
   },
   mix: {
-    summary: "Gabungkan gambar/video/stiker dengan audio custom (MP3/VN/video) jadi MP4 atau Sound Sticker.",
+    summary:
+      "Gabungkan gambar/video/stiker dengan audio custom (MP3/VN/video) jadi MP4 atau Sound Sticker.",
     options: [
-      { flag: "sticker / s / --sticker", desc: "Output sebagai Native Sound Sticker (🔊) alih-alih video MP4." },
-      { flag: "crop / --crop / -c", desc: "Potong tengah 1:1 (khusus saat mode sticker)." },
-      { flag: "| Pack | Author", desc: "Atur nama pack & author EXIF jika output berupa Sound Sticker." },
-      { flag: "cancel / batal", desc: "Batalkan sesi mix yang sedang menunggu langkah ke-2." },
+      {
+        flag: "sticker / s / --sticker",
+        desc: "Output sebagai Native Sound Sticker (🔊) alih-alih video MP4.",
+      },
+      {
+        flag: "crop / --crop / -c",
+        desc: "Potong tengah 1:1 (khusus saat mode sticker).",
+      },
+      {
+        flag: "| Pack | Author",
+        desc: "Atur nama pack & author EXIF jika output berupa Sound Sticker.",
+      },
+      {
+        flag: "cancel / batal",
+        desc: "Batalkan sesi mix yang sedang menunggu langkah ke-2.",
+      },
     ],
     examples: [
       "Langkah 1: Reply gambar/video/stiker dengan `{p}mix` (atau `{p}mix sticker crop`)",
@@ -50,29 +76,46 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
     ],
   },
   tovid: {
-    summary: "Ubah stiker animasi atau Sound Sticker kembali menjadi video MP4 (audio ikut terjaga!).",
+    summary:
+      "Ubah stiker animasi atau Sound Sticker kembali menjadi video MP4 (audio ikut terjaga!).",
     options: [
-      { flag: "(reply stiker)", desc: "Wajib reply pesan stiker animasi atau Sound Sticker." },
+      {
+        flag: "(reply stiker)",
+        desc: "Wajib reply pesan stiker animasi atau Sound Sticker.",
+      },
     ],
     examples: ["{p}tovid (reply stiker animasi atau Sound Sticker)"],
-    notes: ["Jika stiker punya suara (Sound Sticker), audionya otomatis digabung ke MP4."],
+    notes: [
+      "Jika stiker punya suara (Sound Sticker), audionya otomatis digabung ke MP4.",
+    ],
   },
   toimg: {
     summary: "Ubah stiker statis menjadi gambar PNG kualitas penuh.",
-    options: [{ flag: "(reply stiker)", desc: "Reply pesan stiker yang ingin diubah ke gambar." }],
+    options: [
+      {
+        flag: "(reply stiker)",
+        desc: "Reply pesan stiker yang ingin diubah ke gambar.",
+      },
+    ],
     examples: ["{p}toimg (reply stiker)"],
   },
   toaudio: {
     summary: "Ekstrak audio MP3 dari video atau Sound Sticker.",
     options: [
-      { flag: "(reply video/stiker)", desc: "Reply video atau Sound Sticker untuk diambil suaranya." },
+      {
+        flag: "(reply video/stiker)",
+        desc: "Reply video atau Sound Sticker untuk diambil suaranya.",
+      },
     ],
     examples: ["{p}toaudio (reply video)", "{p}mp3 (reply video)"],
   },
   steal: {
     summary: "Ganti nama Pack & Author (EXIF) dari stiker yang sudah ada.",
     options: [
-      { flag: "<Pack> | <Author>", desc: "Pisahkan nama pack dan author dengan tanda `|`." },
+      {
+        flag: "<Pack> | <Author>",
+        desc: "Pisahkan nama pack dan author dengan tanda `|`.",
+      },
     ],
     examples: [
       "{p}steal Pack Baru | Sheva (reply stiker)",
@@ -81,12 +124,20 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
   },
   qr: {
     summary: "Generate gambar QR Code dari teks atau tautan.",
-    options: [{ flag: "<teks/URL>", desc: "Teks atau link yang ingin dijadikan QR Code." }],
+    options: [
+      {
+        flag: "<teks/URL>",
+        desc: "Teks atau link yang ingin dijadikan QR Code.",
+      },
+    ],
     examples: ["{p}qr https://erzysh.vercel.app", "{p}qr Halo dunia!"],
   },
   fetch: {
-    summary: "Ambil data HTTP GET dari sebuah URL (JSON/teks/gambar) untuk inspeksi cepat.",
-    options: [{ flag: "<URL>", desc: "URL lengkap diawali http:// atau https://." }],
+    summary:
+      "Ambil data HTTP GET dari sebuah URL (JSON/teks/gambar) untuk inspeksi cepat.",
+    options: [
+      { flag: "<URL>", desc: "URL lengkap diawali http:// atau https://." },
+    ],
     examples: ["{p}fetch https://api.github.com/zen"],
   },
   quote: {
@@ -98,18 +149,27 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
     examples: ["{p}ping"],
   },
   groupinfo: {
-    summary: "Tampilkan info lengkap grup (nama, jumlah anggota, admin, deskripsi).",
+    summary:
+      "Tampilkan info lengkap grup (nama, jumlah anggota, admin, deskripsi).",
     examples: ["{p}groupinfo (di dalam grup)"],
   },
   tagall: {
     summary: "Mention semua anggota grup sekaligus (khusus di grup).",
-    options: [{ flag: "[pesan]", desc: "Pesan pengumuman opsional di atas daftar mention." }],
+    options: [
+      {
+        flag: "[pesan]",
+        desc: "Pesan pengumuman opsional di atas daftar mention.",
+      },
+    ],
     examples: ["{p}tagall Rapat dimulai 10 menit lagi!"],
   },
   spam: {
     summary: "Kirim pesan berulang sejumlah tertentu (dibatasi aman).",
     options: [
-      { flag: "<jumlah> <teks>", desc: "Jumlah pengulangan diikuti teks pesan." },
+      {
+        flag: "<jumlah> <teks>",
+        desc: "Jumlah pengulangan diikuti teks pesan.",
+      },
     ],
     examples: ["{p}spam 3 Halo!"],
   },
@@ -117,57 +177,212 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
     summary: "Kelola daftar admin bot langsung dari chat WhatsApp.",
     options: [
       { flag: "list", desc: "Lihat daftar nomor admin saat ini." },
-      { flag: "add <nomor/@mention>", desc: "Tambah nomor/pengguna menjadi admin bot." },
-      { flag: "remove <nomor/@mention>", desc: "Hapus nomor/pengguna dari daftar admin." },
+      {
+        flag: "add <nomor/@mention>",
+        desc: "Tambah nomor/pengguna menjadi admin bot.",
+      },
+      {
+        flag: "remove <nomor/@mention>",
+        desc: "Hapus nomor/pengguna dari daftar admin.",
+      },
     ],
-    examples: ["{p}admin list", "{p}admin add 6281234567890", "{p}admin remove 6281234567890"],
+    examples: [
+      "{p}admin list",
+      "{p}admin add 6281234567890",
+      "{p}admin remove 6281234567890",
+    ],
   },
   prefix: {
     summary: "Lihat atau ubah simbol prefix command bot secara langsung.",
     options: [
       { flag: "list", desc: "Tampilkan semua prefix yang aktif." },
-      { flag: "add <simbol>", desc: "Tambah prefix baru (misal `!` atau `/`)." },
+      {
+        flag: "add <simbol>",
+        desc: "Tambah prefix baru (misal `!` atau `/`).",
+      },
       { flag: "remove <simbol>", desc: "Hapus prefix yang tidak dipakai." },
     ],
     examples: ["{p}prefix list", "{p}prefix add !", "{p}prefix remove !"],
   },
   dbstats: {
-    summary: "Tampilkan statistik database SQLite (`wabot.sqlite`), jumlah pesan, auth keys, & command populer.",
+    summary:
+      "Tampilkan statistik database SQLite (`wabot.sqlite`), jumlah pesan, auth keys, & command populer.",
     examples: ["{p}dbstats"],
   },
   eval: {
-    summary: "Jalankan ekspresi JavaScript/TypeScript secara langsung untuk debugging admin.",
-    options: [{ flag: "<kode>", desc: "Ekspresi JS/TS yang dieksekusi di konteks bot." }],
+    summary:
+      "Jalankan ekspresi JavaScript/TypeScript secara langsung untuk debugging admin.",
+    options: [
+      {
+        flag: "<kode>",
+        desc: "Ekspresi JS/TS yang dieksekusi di konteks bot.",
+      },
+    ],
     examples: ["{p}eval 2 + 2", "{p}eval process.uptime()"],
   },
   inspect: {
-    summary: "Inspeksi struktur JSON mentah dari pesan yang di-reply (untuk debugging Baileys).",
+    summary:
+      "Inspeksi struktur JSON mentah dari pesan yang di-reply (untuk debugging Baileys).",
     examples: ["{p}inspect (reply pesan apapun)"],
   },
   cluster: {
     summary: "Pantau & kontrol multi-device failover Wabot ↔ Erzysh Ghost Hub.",
     options: [
-      { flag: "status", desc: "Lihat device leader aktif, epoch, standby, auth keys, dan antrean outbox." },
-      { flag: "flush", desc: "Paksa unggah sesi auth_state terenkripsi terbaru ke Erzysh Hub." },
-      { flag: "pull", desc: "Tarik ulang konfigurasi bot (prefix, admin, stiker) terbaru dari web Erzysh." },
-      { flag: "handoff", desc: "Flush sesi & pindahkan hoster Wabot ke device standby secara halus." },
+      {
+        flag: "status",
+        desc: "Lihat device leader aktif, epoch, standby, auth keys, dan antrean outbox.",
+      },
+      {
+        flag: "flush",
+        desc: "Paksa unggah sesi auth_state terenkripsi terbaru ke Erzysh Hub.",
+      },
+      {
+        flag: "pull",
+        desc: "Tarik ulang konfigurasi bot (prefix, admin, stiker) terbaru dari web Erzysh.",
+      },
+      {
+        flag: "handoff",
+        desc: "Flush sesi & pindahkan hoster Wabot ke device standby secara halus.",
+      },
     ],
-    examples: ["{p}cluster", "{p}cluster flush", "{p}cluster pull", "{p}cluster handoff"],
-    notes: ["Semua pengaturan juga bisa dikontrol lewat web di https://erzysh.vercel.app/wabot."],
+    examples: [
+      "{p}cluster",
+      "{p}cluster flush",
+      "{p}cluster pull",
+      "{p}cluster handoff",
+    ],
+    notes: [
+      "Semua pengaturan juga bisa dikontrol lewat web di https://erzysh.vercel.app/wabot.",
+    ],
   },
   erzysh: {
-    summary: "Lihat jadwal kuliah hari ini & daftar tugas aktif dari Erzysh langsung di WhatsApp.",
+    summary:
+      "Lihat jadwal kuliah hari ini & daftar tugas aktif dari Erzysh langsung di WhatsApp.",
     options: [
-      { flag: "overview", desc: "Ringkasan jadwal hari ini + tugas mendesak (default)." },
+      {
+        flag: "overview",
+        desc: "Ringkasan jadwal hari ini + tugas mendesak (default).",
+      },
       { flag: "jadwal", desc: "Fokus menampilkan jadwal kuliah hari ini." },
-      { flag: "tugas", desc: "Fokus menampilkan daftar tugas & deadline aktif." },
+      {
+        flag: "tugas",
+        desc: "Fokus menampilkan daftar tugas & deadline aktif.",
+      },
     ],
     examples: ["{p}erzysh", "{p}jadwal", "{p}tugas"],
   },
-  help: {
-    summary: "Menampilkan daftar seluruh command atau panduan detail lengkap suatu command.",
+  mcp: {
+    summary: "Akses langsung seluruh tool MCP Website Erzysh & Ghost Agent.",
     options: [
-      { flag: "[nama_command]", desc: "Nama atau alias command untuk melihat opsi, flag, & contoh." },
+      { flag: "status", desc: "Cek konektivitas MCP Hub & jumlah tool aktif." },
+      {
+        flag: "list [profile]",
+        desc: "Lihat daftar tool (profile: all, website, desktop, mobile, academic, coding).",
+      },
+      {
+        flag: "info <tool>",
+        desc: "Lihat deskripsi & input schema JSON dari sebuah tool.",
+      },
+      {
+        flag: "call <tool> [json]",
+        desc: "Jalankan tool MCP langsung dengan argumen JSON.",
+      },
+    ],
+    examples: [
+      "{p}mcp status",
+      "{p}mcp list website",
+      "{p}mcp info list_devices",
+      '{p}mcp call list_devices {"onlyOnline":true}',
+    ],
+  },
+  ghost: {
+    summary:
+      "Kontrol cepat perangkat Ghost Agent (device online, screenshot, shell, notifikasi).",
+    options: [
+      {
+        flag: "list [--online]",
+        desc: "Daftar semua PC/laptop/HP beserta RAM & baterai (alias: {p}devices).",
+      },
+      {
+        flag: "screen [device]",
+        desc: "Ambil screenshot layar dan kirim langsung ke WA (alias: {p}screen).",
+      },
+      {
+        flag: "run [device |] <cmd>",
+        desc: "Jalankan command shell di desktop online (alias: {p}run).",
+      },
+      {
+        flag: "notify [device |] <judul> | <pesan>",
+        desc: "Kirim notifikasi lokal ke device (alias: {p}notify).",
+      },
+      {
+        flag: "info [device]",
+        desc: "Cek telemetri hardware live dari device.",
+      },
+    ],
+    examples: [
+      "{p}devices",
+      "{p}screen DESKTOP-9TT7DET (Lenovo)",
+      "{p}run DESKTOP-9TT7DET (Lenovo) | git status",
+      "{p}notify Halo | Cek tugas sekarang",
+    ],
+  },
+  site: {
+    summary:
+      "Shortcut MCP Website Erzysh (Smart Notebook, cek kuota XL, Vercel deploy, health).",
+    options: [
+      { flag: "health", desc: "Cek kesehatan server & integrasi Erzysh." },
+      {
+        flag: "deploy",
+        desc: "Cek status deployment Vercel terbaru (alias: {p}deploy).",
+      },
+      { flag: "kuota [nomor]", desc: "Cek sisa kuota XL (alias: {p}kuota)." },
+      {
+        flag: "note [cari]",
+        desc: "Cari/lihat catatan Smart Notebook (alias: {p}note).",
+      },
+      {
+        flag: "note add <judul> | <isi>",
+        desc: "Buat catatan baru di Smart Notebook.",
+      },
+    ],
+    examples: [
+      "{p}deploy",
+      "{p}kuota",
+      "{p}note",
+      "{p}note add Ide | Integrasi MCP Wabot",
+    ],
+  },
+  ai: {
+    summary:
+      "Asisten AI Gemini yang otomatis memanggil tool MCP Website & Ghost Agent.",
+    options: [
+      {
+        flag: "--profile=<nama>",
+        desc: "Batasi tool ke profile tertentu (all, website, desktop, mobile, academic).",
+      },
+      {
+        flag: "--allow-write",
+        desc: "Izinkan tool mutasi/shell (default read-only demi keamanan).",
+      },
+    ],
+    examples: [
+      "{p}ai cek device apa saja yang online sekarang",
+      "{p}ai ringkas tugas minggu ini dan cek status deploy",
+      "{p}ai --allow-write buat catatan judul Belanja isi Kopi dan Susu",
+    ],
+    notes: [
+      "Membutuhkan GEMINI_API_KEY di .env (opsional GEMINI_MODEL, default gemini-2.5-flash).",
+    ],
+  },
+  help: {
+    summary:
+      "Menampilkan daftar seluruh command atau panduan detail lengkap suatu command.",
+    options: [
+      {
+        flag: "[nama_command]",
+        desc: "Nama atau alias command untuk melihat opsi, flag, & contoh.",
+      },
     ],
     examples: ["{p}help", "{p}help sticker", "{p}help mix", "{p}help cluster"],
   },
@@ -175,7 +390,8 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
 
 export default {
   name: "help",
-  description: "Menampilkan daftar command beserta ringkasan atau panduan lengkap (opsi, flag, contoh) untuk command tertentu.",
+  description:
+    "Menampilkan daftar command beserta ringkasan atau panduan lengkap (opsi, flag, contoh) untuk command tertentu.",
   aliases: ["menu", "h"],
   category: ["chat", "group"],
   usage: "help [nama_command]",
@@ -185,10 +401,25 @@ export default {
     const commands = sock.commands;
 
     if (args.length === 0) {
-      const mediaNames = new Set(["sticker", "toimg", "tovid", "steal", "toaudio", "mix", "qr"]);
-      const erzyshNames = new Set(["cluster", "erzysh"]);
+      const mediaNames = new Set([
+        "sticker",
+        "toimg",
+        "tovid",
+        "steal",
+        "toaudio",
+        "mix",
+        "qr",
+      ]);
+      const erzyshNames = new Set([
+        "cluster",
+        "erzysh",
+        "mcp",
+        "ghost",
+        "site",
+        "ai",
+      ]);
       const groups: Record<string, MessageCommands[]> = {
-        "🌐 Integrasi Erzysh": [],
+        "🌐 Integrasi Erzysh & MCP": [],
         "🎨 Media & Stiker": [],
         "🧰 Utilitas & Grup": [],
         "🔑 Admin Only": [],
@@ -200,7 +431,7 @@ export default {
         seen.add(cmd.name);
 
         if (erzyshNames.has(cmd.name)) {
-          groups["🌐 Integrasi Erzysh"].push(cmd);
+          groups["🌐 Integrasi Erzysh & MCP"].push(cmd);
         } else if (cmd.isAdminCommand) {
           groups["🔑 Admin Only"].push(cmd);
         } else if (mediaNames.has(cmd.name)) {
@@ -220,7 +451,9 @@ export default {
         for (const cmd of list) {
           const guide = COMMAND_GUIDES[cmd.name];
           const shortDesc = guide?.summary || cmd.description;
-          const aliasTag = cmd.aliases?.length ? ` _(${cmd.aliases.slice(0, 2).join(", ")})_` : "";
+          const aliasTag = cmd.aliases?.length
+            ? ` _(${cmd.aliases.slice(0, 2).join(", ")})_`
+            : "";
           helpText += `├ \`${p}${cmd.name}\`${aliasTag}\n`;
           helpText += `│   ↳ ${shortDesc}\n`;
         }
@@ -245,7 +478,9 @@ export default {
 
     const guide = COMMAND_GUIDES[command.name];
     const options = command.options?.length ? command.options : guide?.options;
-    const examples = command.examples?.length ? command.examples : guide?.examples;
+    const examples = command.examples?.length
+      ? command.examples
+      : guide?.examples;
     const notes = command.notes?.length ? command.notes : guide?.notes;
 
     let detailText = `╭─「 *Panduan: ${p}${command.name}* 」\n`;

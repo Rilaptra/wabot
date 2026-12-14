@@ -43,7 +43,7 @@ export function getDb(): Database {
   dbInstance = db;
   generateLog(
     { type: "info", system: "SQLite" },
-    `Database initialized at ${DB_PATH} (WAL mode).`
+    `Database initialized at ${DB_PATH} (WAL mode).`,
   );
   return db;
 }
@@ -55,7 +55,7 @@ export function recordCommandUsage(commandName: string): void {
      VALUES (?1, 1, ?2)
      ON CONFLICT(command) DO UPDATE SET
        count = count + 1,
-       last_used = excluded.last_used`
+       last_used = excluded.last_used`,
   ).run(commandName, Date.now());
 }
 
@@ -67,7 +67,7 @@ export function getCommandStats(): Array<{
   const db = getDb();
   return db
     .query(
-      "SELECT command, count, last_used FROM command_stats ORDER BY count DESC, last_used DESC"
+      "SELECT command, count, last_used FROM command_stats ORDER BY count DESC, last_used DESC",
     )
     .all() as Array<{ command: string; count: number; last_used: number }>;
 }
@@ -83,9 +83,9 @@ export function getDbStats(): {
   const authRow = db
     .query("SELECT COUNT(*) as total FROM auth_state")
     .get() as { total: number };
-  const msgRow = db
-    .query("SELECT COUNT(*) as total FROM messages")
-    .get() as { total: number };
+  const msgRow = db.query("SELECT COUNT(*) as total FROM messages").get() as {
+    total: number;
+  };
   const cmdRow = db
     .query("SELECT COALESCE(SUM(count), 0) as total FROM command_stats")
     .get() as { total: number };
@@ -106,12 +106,15 @@ export function closeDatabase(): void {
       dbInstance.exec("PRAGMA wal_checkpoint(TRUNCATE);");
       dbInstance.close();
       dbInstance = null;
-      generateLog({ type: "info", system: "SQLite" }, "Database closed cleanly.");
+      generateLog(
+        { type: "info", system: "SQLite" },
+        "Database closed cleanly.",
+      );
     } catch (error) {
       generateLog(
         { type: "error", system: "SQLite" },
         "Error closing SQLite database:",
-        error
+        error,
       );
     }
   }

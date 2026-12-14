@@ -16,7 +16,8 @@ export default {
     "Ubah stiker animasi, video, atau URL menjadi video MP4 atau GIF looping (--gif / --mute).",
   aliases: ["gif", "togif", "tomp4", "video"],
   category: ["chat", "group"],
-  usage: "tovid [--gif] [--mute] (balas stiker animasi/video atau sertakan URL)",
+  usage:
+    "tovid [--gif] [--mute] (balas stiker animasi/video atau sertakan URL)",
   async execute(message, args, chat) {
     const rawText =
       message.message?.conversation ||
@@ -35,7 +36,9 @@ export default {
     try {
       const urlArg = args.find((a) => /^https?:\/\//i.test(a));
       if (urlArg) {
-        await Messages.send(chat.id, { text: "> _Mengunduh media dari URL..._" });
+        await Messages.send(chat.id, {
+          text: "> _Mengunduh media dari URL..._",
+        });
         inputBuffer = await downloadFromUrl(urlArg);
         if (/\.webp(\?|$)/i.test(urlArg)) inputExt = "webp";
       } else {
@@ -48,7 +51,7 @@ export default {
                 text: `> _Stiker tersebut tidak beranimasi. Gunakan \`${config.prefix[0]}toimg\` untuk stiker statis._`,
               },
               true,
-              { quoted: message }
+              { quoted: message },
             );
             return;
           }
@@ -66,7 +69,7 @@ export default {
             inputBuffer = (await downloadMediaMessage(
               mediaMsg,
               "buffer",
-              {}
+              {},
             )) as Buffer;
           }
         }
@@ -79,7 +82,7 @@ export default {
             text: `> _Balas stiker animasi/video atau berikan URL video._\n*Contoh:* \`${config.prefix[0]}tovid\` atau \`${config.prefix[0]}togif\``,
           },
           true,
-          { quoted: message }
+          { quoted: message },
         );
         return;
       }
@@ -90,7 +93,11 @@ export default {
           : "> _Mengonversi ke video MP4..._ 🎬",
       });
 
-      const mp4Buffer = await convertToMp4(inputBuffer, { inputExt, mute, audioBuffer });
+      const mp4Buffer = await convertToMp4(inputBuffer, {
+        inputExt,
+        mute,
+        audioBuffer,
+      });
 
       await Messages.send(
         chat.id,
@@ -101,7 +108,7 @@ export default {
           caption: asGif ? "GIF siap! ✅" : "Video MP4 siap! ✅",
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     } catch (error) {
       await Messages.send(
@@ -112,7 +119,7 @@ export default {
           }_`,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     }
   },

@@ -16,16 +16,16 @@ function buildExifPayload(options: StickerExifOptions): Buffer {
       options.packId || `erzysh.wabot.${crypto.randomUUID().slice(0, 8)}`,
     "sticker-pack-name": options.pack || "Erzy.sh Stickers",
     "sticker-pack-publisher": options.author || "Wabot v2",
-    emojis: options.emojis && options.emojis.length > 0 ? options.emojis : ["✨"],
+    emojis:
+      options.emojis && options.emojis.length > 0 ? options.emojis : ["✨"],
   };
 
   const jsonBuf = Buffer.from(JSON.stringify(metadata), "utf-8");
 
   // Standard WhatsApp Little-Endian TIFF EXIF header (22 bytes)
   const exifAttr = Buffer.from([
-    0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00,
-    0x01, 0x00, 0x41, 0x57, 0x07, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x16, 0x00, 0x00, 0x00,
+    0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x41, 0x57,
+    0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00,
   ]);
   exifAttr.writeUInt32LE(jsonBuf.length, 14);
 
@@ -42,7 +42,7 @@ function makeChunk(fourCC: string, payload: Buffer): Buffer {
 
 function getDimensionsFromSimpleWebp(
   fourCC: string,
-  payload: Buffer
+  payload: Buffer,
 ): { width: number; height: number; hasAlpha: boolean } {
   if (fourCC === "VP8 " && payload.length >= 10) {
     const width = payload.readUInt16LE(6) & 0x3fff;
@@ -64,7 +64,7 @@ function getDimensionsFromSimpleWebp(
  */
 export function addStickerExif(
   webpBuffer: Buffer,
-  options: StickerExifOptions
+  options: StickerExifOptions,
 ): Buffer {
   if (
     webpBuffer.length < 12 ||

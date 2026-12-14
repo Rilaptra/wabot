@@ -4,6 +4,37 @@ import { Messages } from "../../../services/message-store";
 const VALID_METHODS = ["get", "post", "put", "patch", "delete"] as const;
 type ValidMethod = (typeof VALID_METHODS)[number];
 
+function isBlockedUrl(rawUrl: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return "URL tidak valid.";
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return "Hanya protokol http:// dan https:// yang diizinkan.";
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    host === "localhost" ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  ) {
+    return "Akses ke alamat lokal / jaringan privat diblokir demi keamanan.";
+  }
+
+  return null;
+}
+
 export default {
   name: "fetch",
   description: "fetch to url",
@@ -25,20 +56,36 @@ export default {
       return;
     }
 
+    const blockedReason = isBlockedUrl(url);
+    if (blockedReason) {
+      await Messages.send(chat.id, { text: `⛔ ${blockedReason}` });
+      return;
+    }
+
     try {
       const response = await fetch(url, {
         method: method.toUpperCase(),
         ...(body && method !== "get" ? { body } : {}),
+        signal: AbortSignal.timeout(10_000),
       });
 
       const contentType = response.headers.get("content-type") || "";
-      const text = await response.text();
+      const rawText = await response.text();
+      const text =
+        rawText.length > 3500
+          ? `${rawText.slice(0, 3500)}\n...(dipotong, total ${rawText.length} karakter)`
+          : rawText;
 
       if (text) {
         let formatted = `\`${text}\``;
         if (contentType.includes("application/json")) {
           try {
-            formatted = `\`\`\`${JSON.stringify(JSON.parse(text), null, 2)}\`\`\``;
+            const pretty = JSON.stringify(JSON.parse(rawText), null, 2);
+            const clipped =
+              pretty.length > 3500
+                ? `${pretty.slice(0, 3500)}\n...(dipotong)`
+                : pretty;
+            formatted = `\`\`\`${clipped}\`\`\``;
           } catch {
             formatted = `\`${text}\``;
           }

@@ -29,7 +29,7 @@ export default {
           text: `> _Balas sebuah video untuk mengekstrak audionya._\n*Contoh:* \`${config.prefix[0]}toaudio\` atau \`${config.prefix[0]}toaudio --vn\``,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
       return;
     }
@@ -44,7 +44,7 @@ export default {
       const videoBuf = (await downloadMediaMessage(
         mediaMsg,
         "buffer",
-        {}
+        {},
       )) as Buffer;
       const audioBuf = await extractAudio(videoBuf, { asVoiceNote });
 
@@ -56,18 +56,20 @@ export default {
           ptt: asVoiceNote,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     } catch (error) {
       await Messages.send(
         chat.id,
         {
           text: `> _Gagal mengekstrak audio: ${
-            error instanceof Error ? error.message : "Video mungkin tidak punya audio."
+            error instanceof Error
+              ? error.message
+              : "Video mungkin tidak punya audio."
           }_`,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
     }
   },

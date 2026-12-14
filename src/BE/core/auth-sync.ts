@@ -57,7 +57,10 @@ function getSyncConfig() {
 }
 
 function deriveAesKey(secret: string): Buffer {
-  return crypto.createHash("sha256").update(`erzysh-wabot-auth-v1:${secret}`).digest();
+  return crypto
+    .createHash("sha256")
+    .update(`erzysh-wabot-auth-v1:${secret}`)
+    .digest();
 }
 
 export function setOnFencedOut(cb: () => void): void {
@@ -79,11 +82,13 @@ export function getAuthSyncStatus(): AuthSyncStatus {
   };
 }
 
-export function exportEncryptedAuthSnapshot(syncSecret: string): EncryptedAuthSnapshot {
+export function exportEncryptedAuthSnapshot(
+  syncSecret: string,
+): EncryptedAuthSnapshot {
   const db = getDb();
   const entries = db
     .query<{ key: string; value: string; updated_at: number }, []>(
-      "SELECT key, value, updated_at FROM auth_state ORDER BY key ASC"
+      "SELECT key, value, updated_at FROM auth_state ORDER BY key ASC",
     )
     .all();
 
@@ -93,7 +98,9 @@ export function exportEncryptedAuthSnapshot(syncSecret: string): EncryptedAuthSn
     entries,
   };
 
-  const compressed = Buffer.from(Bun.gzipSync(Buffer.from(JSON.stringify(payload), "utf8")));
+  const compressed = Buffer.from(
+    Bun.gzipSync(Buffer.from(JSON.stringify(payload), "utf8")),
+  );
   const key = deriveAesKey(syncSecret);
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
@@ -113,10 +120,12 @@ export function exportEncryptedAuthSnapshot(syncSecret: string): EncryptedAuthSn
 
 export function importEncryptedAuthSnapshot(
   snapshot: EncryptedAuthSnapshot,
-  syncSecret: string
+  syncSecret: string,
 ): number {
   if (!snapshot || snapshot.schemaVersion !== AUTH_SCHEMA_VERSION) {
-    throw new Error(`Unsupported auth snapshot schemaVersion: ${snapshot?.schemaVersion}`);
+    throw new Error(
+      `Unsupported auth snapshot schemaVersion: ${snapshot?.schemaVersion}`,
+    );
   }
 
   const key = deriveAesKey(syncSecret);
@@ -126,11 +135,17 @@ export function importEncryptedAuthSnapshot(
 
   const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
   decipher.setAuthTag(tag);
-  const compressed = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  const compressed = Buffer.concat([
+    decipher.update(ciphertext),
+    decipher.final(),
+  ]);
   const plainJson = Buffer.from(Bun.gunzipSync(compressed)).toString("utf8");
   const payload = JSON.parse(plainJson) as PlainAuthPayload;
 
-  if (payload.schemaVersion !== AUTH_SCHEMA_VERSION || !Array.isArray(payload.entries)) {
+  if (
+    payload.schemaVersion !== AUTH_SCHEMA_VERSION ||
+    !Array.isArray(payload.entries)
+  ) {
     throw new Error("Invalid decrypted auth snapshot structure");
   }
 
@@ -140,7 +155,7 @@ export function importEncryptedAuthSnapshot(
 
   const db = getDb();
   const upsert = db.query(
-    "INSERT OR REPLACE INTO auth_state (key, value, updated_at) VALUES (?1, ?2, ?3)"
+    "INSERT OR REPLACE INTO auth_state (key, value, updated_at) VALUES (?1, ?2, ?3)",
   );
 
   const tx = db.transaction(() => {
@@ -173,7 +188,7 @@ export async function pullRemoteAuthState(): Promise<boolean> {
     if (res.status === 404) {
       generateLog(
         { type: "info", system: "AuthSync" },
-        "No remote auth snapshot yet on Erzysh Hub (using local SQLite)."
+        "No remote auth snapshot yet on Erzysh Hub (using local SQLite).",
       );
       return false;
     }
@@ -194,7 +209,7 @@ export async function pullRemoteAuthState(): Promise<boolean> {
     if (!body.snapshot) {
       generateLog(
         { type: "info", system: "AuthSync" },
-        "Remote auth store is empty (will upload after login)."
+        "Remote auth store is empty (will upload after login).",
       );
       return false;
     }
@@ -204,14 +219,14 @@ export async function pullRemoteAuthState(): Promise<boolean> {
     lastError = null;
     generateLog(
       { type: "success", system: "AuthSync" },
-      `Pulled encrypted auth snapshot (${count} keys, remote epoch ${body.epoch ?? "?"}) into wabot.sqlite.`
+      `Pulled encrypted auth snapshot (${count} keys, remote epoch ${body.epoch ?? "?"}) into wabot.sqlite.`,
     );
     return count > 0;
   } catch (error) {
     lastError = error instanceof Error ? error.message : String(error);
     generateLog(
       { type: "warn", system: "AuthSync" },
-      `Failed to pull remote auth snapshot: ${lastError}`
+      `Failed to pull remote auth snapshot: ${lastError}`,
     );
     return false;
   }
@@ -232,13 +247,16 @@ export async function pullRemoteBotConfig(): Promise<boolean> {
     });
 
     if (!res.ok) return false;
-    const body = (await res.json()) as { ok?: boolean; config?: Partial<IConfig> | null };
+    const body = (await res.json()) as {
+      ok?: boolean;
+      config?: Partial<IConfig> | null;
+    };
     if (!body.config) return false;
 
     await updateConfig(body.config);
     generateLog(
       { type: "info", system: "AuthSync" },
-      "Synced remote Wabot config from Erzysh Hub."
+      "Synced remote Wabot config from Erzysh Hub.",
     );
     return true;
   } catch {
@@ -272,7 +290,9 @@ export function markAuthDirty(): void {
   }, DEBOUNCE_MS);
 }
 
-export async function flushRemoteAuthState(reason = "manual"): Promise<boolean> {
+export async function flushRemoteAuthState(
+  reason = "manual",
+): Promise<boolean> {
   const cfg = getSyncConfig();
   if (!cfg.enabled || fencedOut) return false;
   if (debounceTimer) {
@@ -313,7 +333,7 @@ export async function flushRemoteAuthState(reason = "manual"): Promise<boolean> 
       lastError = `Fenced out: local epoch ${cfg.epoch} is stale`;
       generateLog(
         { type: "error", system: "AuthSync" },
-        `${lastError}. Stopping auth sync to prevent split-brain.`
+        `${lastError}. Stopping auth sync to prevent split-brain.`,
       );
       onFencedOutCallback?.();
       return false;
@@ -332,14 +352,14 @@ export async function flushRemoteAuthState(reason = "manual"): Promise<boolean> 
     lastError = null;
     generateLog(
       { type: "info", system: "AuthSync" },
-      `Synced ${snapshot.entryCount} encrypted auth keys (${reason}, epoch ${cfg.epoch}).`
+      `Synced ${snapshot.entryCount} encrypted auth keys (${reason}, epoch ${cfg.epoch}).`,
     );
     return true;
   } catch (error) {
     lastError = error instanceof Error ? error.message : String(error);
     generateLog(
       { type: "warn", system: "AuthSync" },
-      `Auth sync push error (${reason}): ${lastError}`
+      `Auth sync push error (${reason}): ${lastError}`,
     );
     return false;
   } finally {

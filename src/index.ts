@@ -9,6 +9,7 @@ import {
   setOnFencedOut,
 } from "./BE/core/auth-sync";
 import { connectToWhatsApp } from "./BE/core/bot";
+import { loadConfig } from "./BE/core/config";
 import { Server } from "./BE/core/server";
 import { closeDatabase } from "./BE/services/database";
 import { generateLog, progressBar } from "./BE/utils/logger";
@@ -38,6 +39,7 @@ function cleanupStaleTempFiles(): void {
 
 async function main() {
   cleanupStaleTempFiles();
+  await loadConfig();
 
   progressBar(0, 3, timestamp, { title: "Initializing Control Server" });
   const server = new Server({ connection: "connecting" });
@@ -51,18 +53,19 @@ async function main() {
   progressBar(3, 3, timestamp, { title: "Wabot v2 Ready!" });
   generateLog(
     { type: "success", system: "main" },
-    chalk.green("Wabot v2 & Dashboard started successfully!")
+    chalk.green("Wabot v2 & Dashboard started successfully!"),
   );
 
   const shutdown = async (signal: string) => {
     generateLog(
       { type: "warn", system: "main" },
-      `Menerima sinyal ${signal}. Memulai graceful shutdown...`
+      `Menerima sinyal ${signal}. Memulai graceful shutdown...`,
     );
     try {
       await flushRemoteAuthState("shutdown");
       await server.stop();
-      botInstance.end(new Error(`Shutdown by ${signal}`));
+      const activeSock = Server.botInstance ?? botInstance;
+      activeSock?.end(new Error(`Shutdown by ${signal}`));
       closeDatabase();
       generateLog({ type: "warn", system: "main" }, "Sampai jumpa!");
       process.exit(0);
@@ -70,7 +73,7 @@ async function main() {
       generateLog(
         { type: "error", system: "main" },
         "Gagal melakukan graceful shutdown:",
-        err
+        err,
       );
       closeDatabase();
       process.exit(1);
@@ -89,7 +92,7 @@ main().catch((err) => {
   generateLog(
     { type: "error", system: "main" },
     "Terjadi error fatal saat menjalankan aplikasi:",
-    err
+    err,
   );
   closeDatabase();
   process.exit(1);

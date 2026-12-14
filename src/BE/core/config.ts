@@ -27,7 +27,7 @@ export async function loadConfig(): Promise<IConfig> {
     if (!(await file.exists())) {
       generateLog(
         { type: "warn", system: "Config" },
-        "config.json not found, creating a new one with default values."
+        "config.json not found, creating a new one with default values.",
       );
       await saveConfig();
       return config;
@@ -45,14 +45,14 @@ export async function loadConfig(): Promise<IConfig> {
     };
     generateLog(
       { type: "info", system: "Config" },
-      "Configuration loaded successfully."
+      "Configuration loaded successfully.",
     );
     return config;
   } catch (error) {
     generateLog(
       { type: "error", system: "Config" },
       "Failed to load config.json:",
-      error
+      error,
     );
     process.exit(1);
   }
@@ -63,32 +63,43 @@ export async function saveConfig(): Promise<void> {
     await Bun.write(configPath, JSON.stringify(config, null, 2));
     generateLog(
       { type: "info", system: "Config" },
-      "Configuration saved successfully."
+      "Configuration saved successfully.",
     );
   } catch (error) {
     generateLog(
       { type: "error", system: "Config" },
       "Failed to save config.json:",
-      error
+      error,
     );
   }
 }
 
-export async function updateConfig(partial: Partial<IConfig>): Promise<IConfig> {
+export async function updateConfig(
+  partial: Partial<IConfig>,
+): Promise<IConfig> {
   if (partial.prefix && Array.isArray(partial.prefix)) {
     const cleaned = partial.prefix.map((p) => p.trim()).filter(Boolean);
     if (cleaned.length > 0) config.prefix = [...new Set(cleaned)];
   }
   if (partial.admins && Array.isArray(partial.admins)) {
-    config.admins = [...new Set(partial.admins.map((a) => a.trim()).filter(Boolean))];
+    config.admins = [
+      ...new Set(partial.admins.map((a) => a.trim()).filter(Boolean)),
+    ];
   }
-  if (typeof partial.port === "number" && partial.port > 0 && partial.port < 65536) {
+  if (
+    typeof partial.port === "number" &&
+    partial.port > 0 &&
+    partial.port < 65536
+  ) {
     config.port = partial.port;
   }
   if (typeof partial.stickerPack === "string" && partial.stickerPack.trim()) {
     config.stickerPack = partial.stickerPack.trim();
   }
-  if (typeof partial.stickerAuthor === "string" && partial.stickerAuthor.trim()) {
+  if (
+    typeof partial.stickerAuthor === "string" &&
+    partial.stickerAuthor.trim()
+  ) {
     config.stickerAuthor = partial.stickerAuthor.trim();
   }
   await saveConfig();

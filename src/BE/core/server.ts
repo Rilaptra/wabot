@@ -16,7 +16,7 @@ import { flushRemoteAuthState, getAuthSyncStatus } from "./auth-sync";
 
 const DASHBOARD_HTML_PATH = path.resolve(
   import.meta.dir,
-  "../../FE/dashboard.html"
+  "../../FE/dashboard.html",
 );
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -71,7 +71,10 @@ export class Server {
     if (!commands) return [];
 
     const statsMap = new Map(
-      getCommandStats().map((s) => [s.command, { count: s.count, lastUsed: s.last_used }])
+      getCommandStats().map((s) => [
+        s.command,
+        { count: s.count, lastUsed: s.last_used },
+      ]),
     );
     const seen = new Set<string>();
     const list: Array<{
@@ -108,7 +111,9 @@ export class Server {
     const mem = process.memoryUsage();
     const db = getDbStats();
     const uniqueCommands = new Set(
-      Array.from(Server.botInstance?.commands?.values() || []).map((c) => c.name)
+      Array.from(Server.botInstance?.commands?.values() || []).map(
+        (c) => c.name,
+      ),
     ).size;
 
     return {
@@ -140,13 +145,28 @@ export class Server {
       Server.broadcast("log", entry);
     });
 
+    const hostname = process.env.HOST?.trim() || "127.0.0.1";
+
     this.bunServer = Bun.serve({
+      hostname,
       port,
       fetch: async (req, server) => {
         const url = new URL(req.url);
         const { pathname } = url;
+        const apiSecret = process.env.WABOT_API_SECRET?.trim();
 
         if (pathname === "/ws") {
+          if (apiSecret) {
+            const authHeader = req.headers.get("authorization") || "";
+            const altHeader = req.headers.get("x-wabot-secret") || "";
+            const queryToken = url.searchParams.get("token") || "";
+            const provided = authHeader.startsWith("Bearer ")
+              ? authHeader.slice(7).trim()
+              : (altHeader || queryToken).trim();
+            if (provided !== apiSecret) {
+              return new Response("Unauthorized", { status: 401 });
+            }
+          }
           if (server.upgrade(req, { data: undefined })) return undefined;
           return new Response("WebSocket upgrade failed", { status: 400 });
         }
@@ -180,7 +200,6 @@ export class Server {
         }
 
         // Optional Bearer auth when WABOT_API_SECRET is configured
-        const apiSecret = process.env.WABOT_API_SECRET?.trim();
         if (apiSecret && pathname.startsWith("/api/")) {
           const authHeader = req.headers.get("authorization") || "";
           const altHeader = req.headers.get("x-wabot-secret") || "";
@@ -248,7 +267,7 @@ export class Server {
                 message:
                   error instanceof Error ? error.message : "Invalid payload",
               },
-              400
+              400,
             );
           }
         }
@@ -262,14 +281,18 @@ export class Server {
             });
           }
           connectToWhatsApp().catch((err) =>
-            generateLog({ type: "error", system: "Server" }, "Login error:", err)
+            generateLog(
+              { type: "error", system: "Server" },
+              "Login error:",
+              err,
+            ),
           );
           return json(
             {
               success: true,
               message: "Proses koneksi bot dimulai.",
             },
-            202
+            202,
           );
         }
 
@@ -279,7 +302,7 @@ export class Server {
             if (!body.phoneNumber) {
               return json(
                 { success: false, message: "phoneNumber wajib diisi." },
-                400
+                400,
               );
             }
             const code = await requestBotPairingCode(body.phoneNumber);
@@ -293,7 +316,7 @@ export class Server {
                     ? error.message
                     : "Gagal meminta pairing code.",
               },
-              500
+              500,
             );
           }
         }
@@ -303,10 +326,13 @@ export class Server {
             generateLog(
               { type: "error", system: "Server" },
               "Restart error:",
-              err
-            )
+              err,
+            ),
           );
-          return json({ success: true, message: "Bot sedang direstart..." }, 202);
+          return json(
+            { success: true, message: "Bot sedang direstart..." },
+            202,
+          );
         }
 
         if (pathname === "/api/bot/logout" && req.method === "POST") {
@@ -322,14 +348,17 @@ export class Server {
             const body = (await req.json()) as { to?: string; text?: string };
             if (!body.to || !body.text) {
               return json(
-                { success: false, message: "Field 'to' dan 'text' wajib diisi." },
-                400
+                {
+                  success: false,
+                  message: "Field 'to' dan 'text' wajib diisi.",
+                },
+                400,
               );
             }
             if (Server.botState.connection !== "open") {
               return json(
                 { success: false, message: "Bot belum terhubung ke WhatsApp." },
-                503
+                503,
               );
             }
             const rawTo = body.to.trim();
@@ -347,9 +376,11 @@ export class Server {
               {
                 success: false,
                 message:
-                  error instanceof Error ? error.message : "Gagal mengirim pesan",
+                  error instanceof Error
+                    ? error.message
+                    : "Gagal mengirim pesan",
               },
-              500
+              500,
             );
           }
         }
@@ -359,16 +390,18 @@ export class Server {
             success: false,
             message: `Endpoint tidak ditemukan: ${req.method} ${pathname}`,
           },
-          404
+          404,
         );
       },
       websocket: {
         open(ws) {
           Server.wsClients.add(ws);
           ws.send(
-            JSON.stringify({ event: "status", data: Server.getStatus() })
+            JSON.stringify({ event: "status", data: Server.getStatus() }),
           );
-          ws.send(JSON.stringify({ event: "logs_init", data: getRecentLogs() }));
+          ws.send(
+            JSON.stringify({ event: "logs_init", data: getRecentLogs() }),
+          );
         },
         message() {
           // Read-only telemetry socket; actions go via REST API
@@ -388,7 +421,7 @@ export class Server {
     Server.isReady = true;
     generateLog(
       { type: "info", system: "Server" },
-      `Dashboard & API aktif di ${chalk.yellow.bold(`http://localhost:${port}`)} (Bun.serve + WebSocket)`
+      `Dashboard & API aktif di ${chalk.yellow.bold(`http://localhost:${port}`)} (Bun.serve + WebSocket)`,
     );
   }
 

@@ -18,7 +18,7 @@ export default {
           text: `> _Masukkan teks atau URL._\n*Contoh:* \`${config.prefix[0]}qr https://github.com/Rilaptra/wabot\``,
         },
         true,
-        { quoted: message }
+        { quoted: message },
       );
       return;
     }
@@ -36,7 +36,7 @@ export default {
         caption: `QR Code untuk:\n\`${text.slice(0, 200)}\``,
       },
       true,
-      { quoted: message }
+      { quoted: message },
     );
   },
 } as MessageCommands;

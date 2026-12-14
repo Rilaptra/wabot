@@ -9,7 +9,7 @@ async function withTempFiles<T>(
   inputBuffer: Buffer,
   inputExt: string,
   outputExt: string,
-  fn: (inputPath: string, outputPath: string) => Promise<T>
+  fn: (inputPath: string, outputPath: string) => Promise<T>,
 ): Promise<T> {
   const id = crypto.randomUUID().slice(0, 10);
   const inputPath = path.join(os.tmpdir(), `wabot-in-${id}.${inputExt}`);
@@ -27,15 +27,18 @@ async function withTempFiles<T>(
 async function runFfmpeg(args: string[]): Promise<void> {
   let proc;
   try {
-    proc = Bun.spawn(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+    proc = Bun.spawn(
+      ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", ...args],
+      {
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
   } catch (err) {
     throw new Error(
       `Failed to spawn ffmpeg: ${
         err instanceof Error ? err.message : String(err)
-      }. Pastikan ffmpeg sudah terpasang di PATH.`
+      }. Pastikan ffmpeg sudah terpasang di PATH.`,
     );
   }
 
@@ -70,7 +73,7 @@ export async function hasAudioStream(inputBuffer: Buffer): Promise<boolean> {
         "csv=p=0",
         inputPath,
       ],
-      { stdout: "pipe", stderr: "pipe" }
+      { stdout: "pipe", stderr: "pipe" },
     );
     const [stdout, code] = await Promise.all([
       new Response(proc.stdout).text(),
@@ -89,7 +92,7 @@ export async function hasAudioStream(inputBuffer: Buffer): Promise<boolean> {
  */
 export async function imageToSticker(
   inputBuffer: Buffer,
-  options: { pack?: string; author?: string; crop?: boolean } = {}
+  options: { pack?: string; author?: string; crop?: boolean } = {},
 ): Promise<Buffer> {
   const pipeline = new Bun.Image(inputBuffer, { maxPixels: MAX_IMAGE_PIXELS });
 
@@ -115,7 +118,7 @@ export async function videoToAnimatedSticker(
     crop?: boolean;
     maxSeconds?: number;
     fps?: number;
-  } = {}
+  } = {},
 ): Promise<Buffer> {
   const maxSeconds = options.maxSeconds ?? 7;
   const fps = options.fps ?? 15;
@@ -153,7 +156,7 @@ export async function videoToAnimatedSticker(
         outPath,
       ]);
       return Buffer.from(await Bun.file(outPath).arrayBuffer());
-    }
+    },
   );
 
   return addStickerExif(webpBuf, {
@@ -167,7 +170,7 @@ export async function videoToAnimatedSticker(
  */
 export async function getMediaDurationSeconds(
   inputBuffer: Buffer,
-  maxSeconds = 7
+  maxSeconds = 7,
 ): Promise<number> {
   const id = crypto.randomUUID().slice(0, 10);
   const inputPath = path.join(os.tmpdir(), `wabot-dur-${id}.bin`);
@@ -184,7 +187,7 @@ export async function getMediaDurationSeconds(
         "default=noprint_wrappers=1:nokey=1",
         inputPath,
       ],
-      { stdout: "pipe", stderr: "pipe" }
+      { stdout: "pipe", stderr: "pipe" },
     );
     const [stdout, code] = await Promise.all([
       new Response(proc.stdout).text(),
@@ -215,7 +218,7 @@ export async function videoToSoundSticker(
     author?: string;
     crop?: boolean;
     maxSeconds?: number;
-  } = {}
+  } = {},
 ): Promise<{
   sticker: Buffer;
   audio: Buffer | null;
@@ -232,7 +235,10 @@ export async function videoToSoundSticker(
     return { sticker, audio: null, seconds: 0 };
   }
 
-  const audio = await extractAudio(inputBuffer, { asVoiceNote: true, maxSeconds });
+  const audio = await extractAudio(inputBuffer, {
+    asVoiceNote: true,
+    maxSeconds,
+  });
   return { sticker, audio, seconds };
 }
 
@@ -242,7 +248,7 @@ export async function videoToSoundSticker(
 export async function convertImageFormat(
   inputBuffer: Buffer,
   format: "png" | "jpg" | "jpeg" | "webp",
-  options: { width?: number; quality?: number } = {}
+  options: { width?: number; quality?: number } = {},
 ): Promise<Buffer> {
   const quality = options.quality ?? 90;
   let pipeline = new Bun.Image(inputBuffer, { maxPixels: MAX_IMAGE_PIXELS });
@@ -268,50 +274,62 @@ export async function convertImageFormat(
  */
 export async function convertToMp4(
   inputBuffer: Buffer,
-  options: { inputExt?: string; mute?: boolean; audioBuffer?: Buffer | null } = {}
+  options: {
+    inputExt?: string;
+    mute?: boolean;
+    audioBuffer?: Buffer | null;
+  } = {},
 ): Promise<Buffer> {
   const inputExt = options.inputExt || "webp";
-  return withTempFiles(inputBuffer, inputExt, "mp4", async (inPath, outPath) => {
-    const hasExtraAudio = Boolean(options.audioBuffer && !options.mute);
-    const audioPath = hasExtraAudio
-      ? path.join(os.tmpdir(), `wabot-aud-${crypto.randomUUID().slice(0, 10)}.ogg`)
-      : null;
+  return withTempFiles(
+    inputBuffer,
+    inputExt,
+    "mp4",
+    async (inPath, outPath) => {
+      const hasExtraAudio = Boolean(options.audioBuffer && !options.mute);
+      const audioPath = hasExtraAudio
+        ? path.join(
+            os.tmpdir(),
+            `wabot-aud-${crypto.randomUUID().slice(0, 10)}.ogg`,
+          )
+        : null;
 
-    if (audioPath && options.audioBuffer) {
-      await Bun.write(audioPath, options.audioBuffer);
-    }
-
-    try {
-      const args = ["-i", inPath];
-      if (audioPath) {
-        args.push("-i", audioPath);
+      if (audioPath && options.audioBuffer) {
+        await Bun.write(audioPath, options.audioBuffer);
       }
-      args.push(
-        "-vf",
-        "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart"
-      );
-      if (options.mute) {
-        args.push("-an");
-      } else {
-        args.push("-c:a", "aac", "-b:a", "128k");
+
+      try {
+        const args = ["-i", inPath];
         if (audioPath) {
-          args.push("-shortest");
+          args.push("-i", audioPath);
         }
-      }
-      args.push(outPath);
+        args.push(
+          "-vf",
+          "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+          "-c:v",
+          "libx264",
+          "-pix_fmt",
+          "yuv420p",
+          "-movflags",
+          "+faststart",
+        );
+        if (options.mute) {
+          args.push("-an");
+        } else {
+          args.push("-c:a", "aac", "-b:a", "128k");
+          if (audioPath) {
+            args.push("-shortest");
+          }
+        }
+        args.push(outPath);
 
-      await runFfmpeg(args);
-      return Buffer.from(await Bun.file(outPath).arrayBuffer());
-    } finally {
-      if (audioPath) rmSync(audioPath, { force: true });
-    }
-  });
+        await runFfmpeg(args);
+        return Buffer.from(await Bun.file(outPath).arrayBuffer());
+      } finally {
+        if (audioPath) rmSync(audioPath, { force: true });
+      }
+    },
+  );
 }
 
 /**
@@ -319,7 +337,7 @@ export async function convertToMp4(
  */
 export async function extractAudio(
   inputBuffer: Buffer,
-  options: { asVoiceNote?: boolean; maxSeconds?: number } = {}
+  options: { asVoiceNote?: boolean; maxSeconds?: number } = {},
 ): Promise<Buffer> {
   const ext = options.asVoiceNote ? "ogg" : "mp3";
   return withTempFiles(inputBuffer, "mp4", ext, async (inPath, outPath) => {
@@ -349,7 +367,7 @@ export async function mixVisualWithAudio(
     visualType: "image" | "video";
     crop?: boolean;
     maxSeconds?: number;
-  }
+  },
 ): Promise<Buffer> {
   const id = crypto.randomUUID().slice(0, 10);
   const visExt = options.visualType === "image" ? "png" : "mp4";
@@ -359,7 +377,9 @@ export async function mixVisualWithAudio(
 
   const preparedVisual =
     options.visualType === "image"
-      ? await new Bun.Image(visualBuffer, { maxPixels: MAX_IMAGE_PIXELS }).png().buffer()
+      ? await new Bun.Image(visualBuffer, { maxPixels: MAX_IMAGE_PIXELS })
+          .png()
+          .buffer()
       : visualBuffer;
 
   await Promise.all([
@@ -453,7 +473,7 @@ export async function mixToSoundSticker(
     author?: string;
     crop?: boolean;
     maxSeconds?: number;
-  }
+  },
 ): Promise<{ sticker: Buffer; audio: Buffer; seconds: number }> {
   const maxSeconds = options.maxSeconds ?? 7;
   const [sticker, audio, seconds] = await Promise.all([

@@ -62,7 +62,7 @@ export function generateLog(
 
   const timeStr = timeFormatter.format(new Date());
   const formattedType = `[${chalk[colorForType](type.toUpperCase())}] ${chalk.gray(
-    timeStr
+    timeStr,
   )}`;
   const formattedEventName = eventName ? chalk.green.bold(eventName) : "";
   const formattedSystem = system ? chalk.magenta.bold(system) : "";
@@ -100,7 +100,7 @@ export function progressBar(
   current: number,
   total: number,
   timestamp: number,
-  options: { length?: number; title?: string } = {}
+  options: { length?: number; title?: string } = {},
 ) {
   const { length = 25, title = "Task" } = options;
   const elapsedMs = Date.now() - timestamp;
@@ -121,19 +121,19 @@ export function progressBar(
 
   const isComplete = progress >= 1;
   const filledBar = (isComplete ? chalk.green : chalk.magenta)(
-    "━".repeat(filledLength)
+    "━".repeat(filledLength),
   );
   const emptyBar = chalk.gray("━".repeat(emptyLength));
   const bar = `${filledBar}${emptyBar}`;
 
   const percentage = (isComplete ? chalk.green : chalk.magenta)(
-    `${(progress * 100).toFixed(0)}%`
+    `${(progress * 100).toFixed(0)}%`,
   );
 
   generateLog(
     { type: "info", system: "progressBar" },
     `Processing ${chalk.yellow.bold(
-      title
-    )}... ${bar} ${percentage} ${chalk.cyan(timeString)}`
+      title,
+    )}... ${bar} ${percentage} ${chalk.cyan(timeString)}`,
   );
 }
