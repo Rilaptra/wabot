@@ -1,5 +1,5 @@
-### wabot v2.3.0
+### wabot v2.3.1
 
-- **New:** Added new module/feature file: src/BE/core/auto-updater.ts
+- Modified 3 file(s) without public API additions or removals
 
 See `CHANGELOG.md` for full details.

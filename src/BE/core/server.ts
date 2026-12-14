@@ -1,6 +1,7 @@
 import type { ServerWebSocket } from "bun";
 import path from "node:path";
 import chalk from "chalk";
+import pkg from "../../../package.json";
 import type { BaileysSocket, BotState, LogEntry } from "../../lib/types";
 import { config, updateConfig } from "./config";
 import {
@@ -120,6 +121,7 @@ export class Server {
 
     return {
       serverReady: Server.isReady,
+      appVersion: pkg.version,
       uptimeMs: Date.now() - Server.startedAt,
       bunVersion: Bun.version,
       platform: `${process.platform} ${process.arch}`,
@@ -193,6 +195,7 @@ export class Server {
           const sync = getAuthSyncStatus();
           return json({
             ok: true,
+            appVersion: pkg.version,
             serverReady: Server.isReady,
             connection: Server.botState.connection,
             ready: Server.botState.connection === "open",

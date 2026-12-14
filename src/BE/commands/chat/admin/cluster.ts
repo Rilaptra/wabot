@@ -1,9 +1,11 @@
+import pkg from "../../../../../package.json";
 import type { MessageCommands } from "../../../../lib/types";
 import {
   flushRemoteAuthState,
   getAuthSyncStatus,
   pullRemoteBotConfig,
 } from "../../../core/auth-sync";
+import { getAutoUpdaterStatus } from "../../../core/auto-updater";
 import { config } from "../../../core/config";
 import { Messages } from "../../../services/message-store";
 
@@ -114,8 +116,19 @@ export default {
               .join(", ")
           : "Tidak ada";
 
+      const updater = getAutoUpdaterStatus();
+      const versionTag = `v${pkg.version}${updater.currentCommit ? ` (${updater.currentCommit})` : ""}`;
+      const updateBadge = updater.updating
+        ? "🔄 Updating..."
+        : updater.upToDate === true
+          ? "✅ Terbaru"
+          : updater.upToDate === false
+            ? `⬆️ +${updater.behindCount} commit baru`
+            : `⏱️ Auto-Update ${updater.intervalMins}m`;
+
       const lines = [
         `╭─「 *🌐 Erzysh Wabot Cluster* 」`,
+        `├ 🏷️ *Versi:* \`${versionTag}\` • ${updateBadge}`,
         `├ 🖥️ *Leader:* ${data.leader ? `${data.leader.deviceName} (P${data.leader.priority})` : "Tidak ada"}`,
         `├ 🛡️ *Epoch:* #${data.epoch ?? sync.epoch}`,
         `├ 💤 *Standby:* ${standbyList}`,

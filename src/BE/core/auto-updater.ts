@@ -6,6 +6,9 @@ export interface AutoUpdaterStatus {
   checking: boolean;
   updating: boolean;
   currentCommit: string | null;
+  latestRemoteCommit: string | null;
+  behindCount: number;
+  upToDate: boolean | null;
   lastCheckAt: number | null;
   lastUpdateAt: number | null;
   lastResult: string | null;
@@ -21,6 +24,9 @@ let initialTimer: ReturnType<typeof setTimeout> | null = null;
 let checking = false;
 let updating = false;
 let currentCommit: string | null = null;
+let latestRemoteCommit: string | null = null;
+let behindCount = 0;
+let upToDate: boolean | null = null;
 let lastCheckAt: number | null = null;
 let lastUpdateAt: number | null = null;
 let lastResult: string | null = null;
@@ -90,6 +96,9 @@ export function getAutoUpdaterStatus(): AutoUpdaterStatus {
     checking,
     updating,
     currentCommit,
+    latestRemoteCommit,
+    behindCount,
+    upToDate,
     lastCheckAt,
     lastResult,
     lastUpdateAt,
@@ -131,15 +140,26 @@ export async function checkAndApplyAutoUpdate(
       return { updated: false, message: lastResult };
     }
 
+    const remoteHeadRes = await runCmd(
+      ["git", "rev-parse", "--short", "origin/main"],
+      8_000,
+    );
+    if (remoteHeadRes.ok && remoteHeadRes.stdout) {
+      latestRemoteCommit = remoteHeadRes.stdout;
+    }
+
     const behindRes = await runCmd(
       ["git", "rev-list", "--count", "HEAD..origin/main"],
       8_000,
     );
-    const behindCount = Number(behindRes.stdout || "0");
+    behindCount = Number(behindRes.stdout || "0");
     if (!behindRes.ok || behindCount <= 0) {
+      behindCount = 0;
+      upToDate = true;
       lastResult = `Up-to-date (${currentCommit})`;
       return { updated: false, message: lastResult };
     }
+    upToDate = false;
 
     // Protect local development repos with uncommitted tracked changes
     const dirtyRes = await runCmd(
@@ -197,8 +217,12 @@ export async function checkAndApplyAutoUpdate(
     );
     const newCommit = newHeadRes.ok ? newHeadRes.stdout : "latest";
     currentCommit = newCommit;
+    latestRemoteCommit = newCommit;
+    const appliedCount = behindCount;
+    behindCount = 0;
+    upToDate = true;
     lastUpdateAt = Date.now();
-    lastResult = `Updated to ${newCommit} (+${behindCount} commit)`;
+    lastResult = `Updated to ${newCommit} (+${appliedCount} commit)`;
 
     generateLog(
       { type: "success", system: "AutoUpdate" },
@@ -224,6 +248,10 @@ export function startAutoUpdater(
 ): void {
   shutdownHandler = onShutdown;
   stopAutoUpdater();
+
+  void runCmd(["git", "rev-parse", "--short", "HEAD"], 5_000).then((r) => {
+    if (r.ok && r.stdout) currentCommit = r.stdout;
+  });
 
   if (!isAutoUpdateEnabled()) {
     generateLog(
