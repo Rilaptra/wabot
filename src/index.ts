@@ -8,6 +8,7 @@ import {
   pullRemoteBotConfig,
   setOnFencedOut,
 } from "./BE/core/auth-sync";
+import { startAutoUpdater, stopAutoUpdater } from "./BE/core/auto-updater";
 import { connectToWhatsApp } from "./BE/core/bot";
 import { loadConfig } from "./BE/core/config";
 import { pullRemoteBotEnv } from "./BE/core/env-store";
@@ -64,6 +65,7 @@ async function main() {
       `Menerima sinyal ${signal}. Memulai graceful shutdown...`,
     );
     try {
+      stopAutoUpdater();
       await flushRemoteAuthState("shutdown");
       await server.stop();
       const activeSock = Server.botInstance ?? botInstance;
@@ -85,6 +87,8 @@ async function main() {
   setOnFencedOut(() => {
     void shutdown("FENCED_OUT");
   });
+
+  startAutoUpdater(shutdown);
 
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));

@@ -1,6 +1,5 @@
-### wabot v2.2.0
+### wabot v2.3.0
 
-- **New:** Added new module/feature file: src/BE/commands/chat/admin/env.ts
-- **New:** Added new module/feature file: src/BE/core/env-store.ts
+- **New:** Added new module/feature file: src/BE/core/auto-updater.ts
 
 See `CHANGELOG.md` for full details.

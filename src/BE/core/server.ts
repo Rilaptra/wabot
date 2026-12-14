@@ -13,6 +13,7 @@ import { generateLog, getRecentLogs, onLog } from "../utils/logger";
 import { getCommandStats, getDbStats } from "../services/database";
 import { Messages } from "../services/message-store";
 import { flushRemoteAuthState, getAuthSyncStatus } from "./auth-sync";
+import { getAutoUpdaterStatus } from "./auto-updater";
 import { applyEnvChanges, getEnvOverview } from "./env-store";
 
 const DASHBOARD_HTML_PATH = path.resolve(
@@ -129,6 +130,7 @@ export class Server {
       db,
       commandsLoaded: uniqueCommands,
       authSync: getAuthSyncStatus(),
+      autoUpdater: getAutoUpdaterStatus(),
       botState: {
         connection: Server.botState.connection,
         qrDataUrl: Server.botState.qrDataUrl,

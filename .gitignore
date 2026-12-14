@@ -7,6 +7,8 @@ wabot.sqlite
 wabot.sqlite-wal
 debug_sticker/
 wabot.sqlite-shm
+config.json
+.rship/
 prompt.md
 prompt.json
 messages.json

@@ -47,6 +47,20 @@ export const MANAGED_ENV_KEYS: readonly ManagedEnvMeta[] = [
     isSecret: true,
     description: "Secret Bearer opsional untuk mengamankan API/WS lokal.",
   },
+  {
+    key: "AUTO_UPDATE",
+    label: "Auto Update",
+    isSecret: false,
+    description:
+      "Aktifkan git pull + restart otomatis (true/false, default: true).",
+  },
+  {
+    key: "AUTO_UPDATE_INTERVAL_MINS",
+    label: "Auto Update Interval (Menit)",
+    isSecret: false,
+    description:
+      "Interval cek commit baru di origin/main dalam menit (default: 5).",
+  },
 ];
 
 const ALLOWED_KEY_SET = new Set(MANAGED_ENV_KEYS.map((m) => m.key));
