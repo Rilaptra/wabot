@@ -38,6 +38,25 @@ export function getDb(): Database {
       count INTEGER NOT NULL DEFAULT 0,
       last_used INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS snipe_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chat_jid TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      message_id TEXT NOT NULL,
+      sender_jid TEXT,
+      sender_name TEXT,
+      deleted_by_jid TEXT,
+      media_type TEXT NOT NULL,
+      text_preview TEXT,
+      original_timestamp INTEGER,
+      captured_at INTEGER NOT NULL,
+      payload TEXT NOT NULL,
+      UNIQUE(chat_jid, kind, message_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_snipe_chat_kind_time
+      ON snipe_entries(chat_jid, kind, captured_at DESC, id DESC);
   `);
 
   dbInstance = db;

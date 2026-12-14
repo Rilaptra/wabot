@@ -1,3 +1,3 @@
 ### Highlights
-- **AI Agent Stability**: Fixed WebSocket connection failures (`1007` error codes) when interacting with native audio Live models by aligning response modalities.
-- **Response Quality**: Prevented internal model thought tokens from leaking into text output responses.
+- **Snipe & View-Once Recovery**: Added the new `snipe` command allowing users to recover recently deleted chat messages and resend view-once (vo) media.
+- **Database Store**: Integrated persistent tracking for deleted and view-once messages utilizing SQLite storage.

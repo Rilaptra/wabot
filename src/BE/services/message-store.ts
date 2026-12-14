@@ -1,5 +1,6 @@
 import {
   BufferJSON,
+  proto,
   type WAMessage,
   type AnyMessageContent,
   type MiscMessageGenerationOptions,
@@ -7,6 +8,7 @@ import {
 import { generateLog } from "../utils/logger";
 import { sock } from "../core/bot";
 import { getDb } from "./database";
+import { SnipeStore, unwrapViewOnceMessage } from "./snipe-store";
 
 interface SendTask {
   jid: string;
@@ -85,6 +87,7 @@ export class Messages {
             key: message.key,
             message: message.message,
             messageTimestamp: message.messageTimestamp,
+            pushName: message.pushName,
           },
           BufferJSON.replacer,
         ),
@@ -224,8 +227,38 @@ export class Messages {
       });
     }
 
-    sock.ev.on("messages.upsert", ({ messages }) => {
-      for (const msg of messages) this.add(msg);
+    sock.ev.on("messages.upsert", async ({ messages }) => {
+      for (const msg of messages) {
+        if (!msg?.message) continue;
+
+        const innerMsg = msg.message.ephemeralMessage?.message || msg.message;
+        const protocolMsg = innerMsg?.protocolMessage;
+
+        // Tangkap pesan yang dihapus (REVOKE) sebelum hilang
+        if (
+          protocolMsg?.type === proto.Message.ProtocolMessage.Type.REVOKE &&
+          protocolMsg.key?.id
+        ) {
+          const targetId = protocolMsg.key.id;
+          const chatJid = protocolMsg.key.remoteJid || msg.key.remoteJid;
+          const deletedBy =
+            msg.key.participant ||
+            (msg.key.fromMe ? "me" : msg.key.remoteJid) ||
+            null;
+          const original = await this.get(targetId);
+          if (original && chatJid) {
+            SnipeStore.recordDeleted(chatJid, original, deletedBy);
+          }
+          continue;
+        }
+
+        // Tangkap media sekali lihat (view-once) saat masuk
+        if (msg.key.remoteJid && unwrapViewOnceMessage(msg.message)) {
+          SnipeStore.recordViewOnce(msg.key.remoteJid, msg);
+        }
+
+        this.add(msg);
+      }
     });
 
     sock.ev.on("messaging-history.set", ({ messages }) => {
@@ -265,10 +298,20 @@ export class Messages {
       );
     });
 
-    sock.ev.on("messages.delete", (deleteInfo) => {
+    sock.ev.on("messages.delete", async (deleteInfo) => {
       if ("keys" in deleteInfo) {
         for (const key of deleteInfo.keys) {
-          if (key.id) this.scheduleDelete(key.id);
+          if (!key.id) continue;
+          const original = await this.get(key.id);
+          const chatJid = key.remoteJid || original?.key?.remoteJid;
+          if (original && chatJid) {
+            SnipeStore.recordDeleted(
+              chatJid,
+              original,
+              key.participant ?? null,
+            );
+          }
+          this.scheduleDelete(key.id);
         }
       }
     });

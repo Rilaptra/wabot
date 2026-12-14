@@ -255,6 +255,44 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
       "Semua pengaturan juga bisa dikontrol lewat web di https://erzysh.vercel.app/wabot.",
     ],
   },
+  snipe: {
+    summary:
+      "Lihat kembali pesan yang sudah dihapus di chat ini atau kirim ulang media sekali lihat (view-once).",
+    options: [
+      {
+        flag: "[nomor]",
+        desc: "Lihat pesan terhapus urutan ke-N terbaru di chat ini (default: 1).",
+      },
+      {
+        flag: "list",
+        desc: "Tampilkan daftar 10 pesan terhapus terbaru di chat ini.",
+      },
+      {
+        flag: "vo [nomor | list]",
+        desc: "Kirim ulang gambar/video/VN sekali lihat (view-once) terbaru di chat ini (alias: viewonce, 1x, rvo).",
+      },
+      {
+        flag: "(reply pesan sekali lihat)",
+        desc: "Reply langsung pesan sekali lihat lalu ketik `{p}snipe` untuk langsung mengirim ulang.",
+      },
+      {
+        flag: "clear [deleted|vo]",
+        desc: "Bersihkan riwayat snipe di chat ini.",
+      },
+    ],
+    examples: [
+      "{p}snipe",
+      "{p}snipe 2",
+      "{p}snipe list",
+      "{p}snipe vo",
+      "{p}snipe vo list",
+      "{p}snipe (sambil reply foto/video sekali lihat)",
+    ],
+    notes: [
+      "Pesan terhapus dan media sekali lihat disimpan ke SQLite (maks 30 per kategori per chat).",
+      "Media yang sudah dihapus tetap bisa dikirim ulang selama masih tersedia di CDN WhatsApp.",
+    ],
+  },
   erzysh: {
     summary:
       "Lihat jadwal kuliah hari ini & daftar tugas aktif dari Erzysh langsung di WhatsApp.",
