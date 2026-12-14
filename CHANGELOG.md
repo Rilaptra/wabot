@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-14
+
+### ✨ Added
+
+- Added Gemini Live API (`gemini-4-live`) support with WebSocket transport and unlimited RPM capability.
+- Added Voice Note (`--audio`, `--vn`, `--voice`, `--live`) capabilities and aliases (`say`, `speak`, `voices`) to `.ai` command.
+- Added public exports `DEFAULT_LIVE_MODEL`, `DEFAULT_VOICE`, `PRESET_VOICES`, `AiAudioInput`, and `isLiveApiModel` in `src/BE/services/ai-agent.ts`.
+- Added audio input processing for quoted WhatsApp voice messages in AI agent workflows.
+- Added `GEMINI_VOICE` managed environment variable for configuring default preset voices.
+
+### 🔧 Changed
+
+- Updated `.ai` command help guide, options, and error messages to reflect Live API and audio capabilities.
+
 ## [2.3.1] - 2026-12-14
 
 ### 🔧 Changed & Fixed

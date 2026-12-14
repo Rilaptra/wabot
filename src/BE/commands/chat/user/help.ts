@@ -355,8 +355,24 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
   },
   ai: {
     summary:
-      "Asisten AI Gemini yang otomatis memanggil tool MCP Website & Ghost Agent.",
+      "Asisten AI Gemini (REST & Live API gemini-4-live) + MCP tool calling + input/output Voice Note.",
     options: [
+      {
+        flag: "--live",
+        desc: "Paksa pakai Gemini Live API (gemini-4-live, unlimited RPM).",
+      },
+      {
+        flag: "--audio / --vn",
+        desc: "Balas dalam bentuk Voice Note (suara AI) + transkrip.",
+      },
+      {
+        flag: "--voice=<Nama>",
+        desc: "Pilih suara preset (Kore, Puck, Charon, Fenrir, Aoede, Leda, Zephyr, dll).",
+      },
+      {
+        flag: "--model=<id>",
+        desc: "Override model Gemini untuk perintah ini saja.",
+      },
       {
         flag: "--profile=<nama>",
         desc: "Batasi tool ke profile tertentu (all, website, desktop, mobile, academic).",
@@ -365,14 +381,20 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
         flag: "--allow-write",
         desc: "Izinkan tool mutasi/shell (default read-only demi keamanan).",
       },
+      {
+        flag: "voices",
+        desc: "Tampilkan daftar suara preset yang tersedia.",
+      },
     ],
     examples: [
-      "{p}ai cek device apa saja yang online sekarang",
-      "{p}ai ringkas tugas minggu ini dan cek status deploy",
-      "{p}ai --allow-write buat catatan judul Belanja isi Kopi dan Susu",
+      "{p}ai --live cek device apa saja yang online",
+      "{p}ai --voice=Puck ucapkan selamat malam ke semuanya!",
+      "{p}say Halo, ini suara dari Gemini 4 Live!",
+      "(Reply VN) {p}ai --audio",
+      "{p}ai voices",
     ],
     notes: [
-      "Set GEMINI_API_KEY lewat `{p}env set GEMINI_API_KEY <key>` (DM) atau halaman /wabot.",
+      "Bisa set default ke Live API lewat `{p}env set GEMINI_MODEL gemini-4-live` (di DM) atau halaman /wabot.",
     ],
   },
   env: {

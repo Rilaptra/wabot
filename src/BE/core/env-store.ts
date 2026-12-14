@@ -20,7 +20,15 @@ export const MANAGED_ENV_KEYS: readonly ManagedEnvMeta[] = [
     key: "GEMINI_MODEL",
     label: "Gemini Model",
     isSecret: false,
-    description: "Model Gemini untuk .ai (default: gemini-2.5-flash).",
+    description:
+      "Model Gemini untuk .ai (mis. gemini-4-live untuk unlimited RPM Live API, atau gemini-2.5-flash).",
+  },
+  {
+    key: "GEMINI_VOICE",
+    label: "Gemini Live Voice",
+    isSecret: false,
+    description:
+      "Suara default untuk output audio / VN (Kore, Puck, Charon, Fenrir, Aoede, Leda, Orus, Zephyr, dll).",
   },
   {
     key: "ERZYSH_MCP_TOKEN",
