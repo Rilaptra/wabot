@@ -22,15 +22,46 @@ function getInvokedWord(rawText: string): string {
   return (cleaned.split(/\s+/)[0] || "ghost").toLowerCase();
 }
 
+function parseDeviceAndTarget(input: string): {
+  deviceId?: string;
+  target: string;
+} {
+  const trimmed = input.trim();
+  if (trimmed.includes("|")) {
+    const [left, ...right] = trimmed.split("|");
+    return {
+      deviceId: left.trim() || undefined,
+      target: right.join("|").trim(),
+    };
+  }
+  return { target: trimmed };
+}
+
+function extractFirstUrl(text: string): string | null {
+  const m = text.match(/https?:\/\/[^\s"'<>)\]]+/i);
+  return m ? m[0].replace(/[.,;]+$/, "") : null;
+}
+
 export default {
   name: "ghost",
   description:
-    "Kontrol cepat perangkat Ghost Agent (daftar device online, screenshot layar, jalankan perintah shell, info hardware, notifikasi).",
-  aliases: ["devices", "dev", "pc", "screen", "run", "notify"],
+    "Kontrol cepat perangkat Ghost Agent tanpa token AI (daftar device, screenshot, shell, browsing folder, baca file, ambil/kirim file ke WA, notifikasi).",
+  aliases: [
+    "devices",
+    "dev",
+    "pc",
+    "screen",
+    "run",
+    "notify",
+    "ls",
+    "read",
+    "getfile",
+    "findfile",
+  ],
   category: ["chat", "group"],
   isAdminCommand: true,
   usage:
-    "ghost [list|info <device>|screen [device]|run <device> | <cmd>|notify <device> | <title> | <msg>]",
+    "ghost [list|info|screen|ls|find|read|getfile|run|notify] [device |] <arg>",
 
   async execute(message, args, chat) {
     const cfg = getMcpConfig();
@@ -67,12 +98,25 @@ export default {
     } else if (invoked === "notify") {
       sub = "notify";
       rest = args;
+    } else if (invoked === "ls") {
+      sub = "dir";
+      rest = args;
+    } else if (invoked === "read") {
+      sub = "read";
+      rest = args;
+    } else if (invoked === "getfile") {
+      sub = "getfile";
+      rest = args;
+    } else if (invoked === "findfile") {
+      sub = "find";
+      rest = args;
     } else {
       sub = (args[0] || "list").toLowerCase();
       rest = args.slice(1);
+      if (sub === "ls") sub = "dir";
     }
 
-    if (sub === "list" || sub === "ls" || sub === "devices") {
+    if (sub === "list" || sub === "devices") {
       const onlyOnline = rest.includes("--online") || rest.includes("online");
       const res = await callMcpTool("list_devices", { onlyOnline }, "all");
       if (!res.ok) {
@@ -269,8 +313,191 @@ export default {
       return;
     }
 
+    if (sub === "dir" || sub === "files") {
+      const { deviceId, target } = parseDeviceAndTarget(rest.join(" "));
+      const res = await callMcpTool(
+        "list_dir",
+        {
+          ...(deviceId ? { device_id: deviceId } : {}),
+          path: target || ".",
+        },
+        "desktop",
+      );
+      await Messages.send(
+        chat.id,
+        {
+          text: truncateForWhatsApp(
+            res.ok
+              ? `📂 *Isi Folder \`${target || "."}\`*\n\`\`\`\n${res.text}\n\`\`\``
+              : `❌ ${res.text}`,
+          ),
+        },
+        true,
+        { quoted: message },
+      );
+      return;
+    }
+
+    if (sub === "find" || sub === "search") {
+      const { deviceId, target } = parseDeviceAndTarget(rest.join(" "));
+      if (!target) {
+        await Messages.send(chat.id, {
+          text: "Gunakan: `.findfile [device |] <pola_glob>` (contoh: `.findfile **/*.pdf`)",
+        });
+        return;
+      }
+      const res = await callMcpTool(
+        "search_files",
+        {
+          ...(deviceId ? { device_id: deviceId } : {}),
+          pattern: target,
+        },
+        "desktop",
+      );
+      await Messages.send(
+        chat.id,
+        {
+          text: truncateForWhatsApp(
+            res.ok
+              ? `🔎 *Hasil Pencarian \`${target}\`*\n\`\`\`\n${res.text}\n\`\`\``
+              : `❌ ${res.text}`,
+          ),
+        },
+        true,
+        { quoted: message },
+      );
+      return;
+    }
+
+    if (sub === "read" || sub === "cat") {
+      const { deviceId, target } = parseDeviceAndTarget(rest.join(" "));
+      if (!target) {
+        await Messages.send(chat.id, {
+          text: "Gunakan: `.read [device |] <path_file> [start-end]`",
+        });
+        return;
+      }
+
+      const tokens = target.split(/\s+/);
+      let startLine = 1;
+      let endLine = 80;
+      let filePath = target;
+      const lastToken = tokens[tokens.length - 1] || "";
+      const rangeMatch = lastToken.match(/^(\d+)-(\d+)$/);
+      if (rangeMatch && tokens.length >= 2) {
+        startLine = Math.max(1, parseInt(rangeMatch[1]!, 10));
+        endLine = Math.max(startLine, parseInt(rangeMatch[2]!, 10));
+        filePath = tokens.slice(0, -1).join(" ");
+      }
+
+      const res = await callMcpTool(
+        "read_file",
+        {
+          ...(deviceId ? { device_id: deviceId } : {}),
+          path: filePath,
+          startLine,
+          endLine,
+        },
+        "desktop",
+      );
+      await Messages.send(
+        chat.id,
+        {
+          text: truncateForWhatsApp(
+            res.ok
+              ? `📄 *${filePath}* (L${startLine}-${endLine})\n\`\`\`\n${res.text}\n\`\`\``
+              : `❌ ${res.text}`,
+          ),
+        },
+        true,
+        { quoted: message },
+      );
+      return;
+    }
+
+    if (sub === "getfile" || sub === "get" || sub === "file") {
+      const { deviceId, target } = parseDeviceAndTarget(rest.join(" "));
+      if (!target) {
+        await Messages.send(chat.id, {
+          text: "Gunakan: `.getfile [device |] <path_file_atau_folder>`",
+        });
+        return;
+      }
+
+      await Messages.send(chat.id, {
+        text: `> _Mengemas & mengambil \`${target}\` dari Ghost Agent..._ 📦`,
+      });
+
+      const res = await callMcpTool(
+        "compress_and_share",
+        {
+          ...(deviceId ? { device_id: deviceId } : {}),
+          paths: [target],
+          relay: "pixeldrain",
+        },
+        "desktop",
+        60_000,
+      );
+
+      if (!res.ok) {
+        await Messages.send(
+          chat.id,
+          { text: `❌ *Gagal mengambil file:*\n${res.text}` },
+          true,
+          { quoted: message },
+        );
+        return;
+      }
+
+      // Jika pixeldrain mengembalikan direct download URL & ukuran <= 20MB, kirim langsung sebagai dokumen WA
+      const url = extractFirstUrl(res.text);
+      if (url && /pixeldrain\.com\/u\/([a-zA-Z0-9]+)/i.test(url)) {
+        const pdId = url.match(/pixeldrain\.com\/u\/([a-zA-Z0-9]+)/i)?.[1];
+        if (pdId) {
+          try {
+            const directRes = await fetch(
+              `https://pixeldrain.com/api/file/${pdId}?download`,
+              { signal: AbortSignal.timeout(25_000) },
+            );
+            const len = Number(directRes.headers.get("content-length") || "0");
+            if (directRes.ok && (len === 0 || len <= 20 * 1024 * 1024)) {
+              const buf = Buffer.from(await directRes.arrayBuffer());
+              if (buf.length > 0 && buf.length <= 20 * 1024 * 1024) {
+                const baseName =
+                  target.split(/[\\/]/).filter(Boolean).pop() || "archive";
+                await Messages.send(
+                  chat.id,
+                  {
+                    document: buf,
+                    mimetype: "application/zip",
+                    fileName: `${baseName}.zip`,
+                    caption: `📦 *File diambil dari PC*\n\`${target}\`\n🔗 ${url}`,
+                  },
+                  true,
+                  { quoted: message },
+                );
+                return;
+              }
+            }
+          } catch {
+            // Fallback ke pengiriman link teks
+          }
+        }
+      }
+
+      await Messages.send(
+        chat.id,
+        {
+          text: truncateForWhatsApp(`📦 *File Siap Diunduh*\n\n${res.text}`),
+        },
+        true,
+        { quoted: message },
+      );
+      return;
+    }
+
     await Messages.send(chat.id, {
-      text: "Subcommand tidak dikenali. Gunakan: `.devices`, `.screen [device]`, `.run [device |] <cmd>`, `.notify [device |] <judul> | <pesan>`, atau `.ghost info [device]`.",
+      text: "Subcommand tidak dikenali. Gunakan: `.devices`, `.screen`, `.ls`, `.findfile`, `.read`, `.getfile`, `.run`, `.notify`, atau `.ghost info`.",
     });
   },
 } as MessageCommands;

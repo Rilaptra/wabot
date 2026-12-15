@@ -1,4 +1,5 @@
 import type { MessageCommands } from "../../../../lib/types";
+import { ErzyshAuth } from "../../../services/erzysh-auth";
 import {
   callMcpTool,
   getMcpConfig,
@@ -124,6 +125,9 @@ export default {
     }
 
     if (sub === "note" || sub === "notes") {
+      const session = await ErzyshAuth.requireSession(message, chat);
+      if (!session) return;
+
       if (
         rest[0]?.toLowerCase() === "add" ||
         rest[0]?.toLowerCase() === "new"
@@ -141,7 +145,7 @@ export default {
 
         const res = await callMcpTool(
           "erzysh_create_note",
-          { title, content },
+          { title, content, userId: session.userId },
           "website",
         );
         await Messages.send(
@@ -149,7 +153,7 @@ export default {
           {
             text: truncateForWhatsApp(
               res.ok
-                ? `📝 *Catatan tersimpan di Smart Notebook!*\n${res.text}`
+                ? `📝 *Catatan tersimpan di Smart Notebook (${session.username})!*\n${res.text}`
                 : `❌ ${res.text}`,
             ),
           },
@@ -162,7 +166,10 @@ export default {
       const query = rest.join(" ").trim();
       const res = await callMcpTool(
         "erzysh_list_notes",
-        query ? { search: query } : {},
+        {
+          userId: session.userId,
+          ...(query ? { search: query } : {}),
+        },
         "website",
       );
       await Messages.send(

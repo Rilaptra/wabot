@@ -1,15 +1,19 @@
 import type { MessageCommands } from "../../../../lib/types";
+import { ErzyshAuth } from "../../../services/erzysh-auth";
 import { Messages } from "../../../services/message-store";
 
 export default {
   name: "erzysh",
   description:
-    "Akses ringkasan akademik Erzysh langsung dari WhatsApp (jadwal kuliah hari ini & daftar tugas aktif).",
+    "Akses ringkasan akademik Erzysh langsung dari WhatsApp (wajib login akun Erzysh).",
   aliases: ["jadwal", "tugas", "kuliah"],
   category: ["chat", "group"],
   usage: "erzysh [overview|jadwal|tugas]",
 
   async execute(message, args, chat) {
+    const session = await ErzyshAuth.requireSession(message, chat);
+    if (!session) return;
+
     const hubUrl = process.env.ERZYSH_HUB_URL?.trim().replace(/\/+$/, "") || "";
     const secret = process.env.WABOT_BRIDGE_SECRET?.trim() || "";
 
@@ -36,9 +40,13 @@ export default {
 
     try {
       const res = await fetch(
-        `${hubUrl}/api/wabot/academic?mode=${encodeURIComponent(mode)}`,
+        `${hubUrl}/api/wabot/academic?mode=${encodeURIComponent(mode)}&userId=${encodeURIComponent(session.userId)}`,
         {
-          headers: { "x-ghost-secret": secret },
+          headers: {
+            "x-ghost-secret": secret,
+            "x-erzysh-user-id": session.userId,
+            ...(session.sessionCookie ? { Cookie: session.sessionCookie } : {}),
+          },
           signal: AbortSignal.timeout(10_000),
         },
       );

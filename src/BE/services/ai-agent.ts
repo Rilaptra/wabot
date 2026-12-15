@@ -1,4 +1,5 @@
 import { generateLog } from "../utils/logger";
+import type { ErzyshSession } from "./erzysh-auth";
 import {
   callMcpTool,
   DANGEROUS_MCP_TOOLS,
@@ -7,6 +8,72 @@ import {
   getMcpConfig,
   type McpProfile,
 } from "./mcp-client";
+
+/**
+ * Tool Erzysh yang membutuhkan sesi akun login (tidak boleh guest / mcp-hub).
+ */
+const ERZYSH_ACCOUNT_TOOLS = new Set<string>([
+  "erzysh_create_custom_schedule",
+  "erzysh_update_custom_schedule",
+  "erzysh_delete_custom_schedule",
+  "erzysh_list_custom_schedules",
+  "erzysh_create_note",
+  "erzysh_update_note",
+  "erzysh_delete_note",
+  "erzysh_list_notes",
+  "erzysh_create_tugas",
+  "erzysh_update_tugas",
+  "erzysh_delete_tugas",
+  "erzysh_manage_task_completions",
+  "erzysh_users_profile",
+  "erzysh_manage_places",
+]);
+
+function detectSmartProfile(
+  prompt: string,
+  hasAudioInput: boolean,
+): McpProfile | "none" {
+  // Jika input berupa audio/VN tanpa teks, pakai profile ringkas 'desktop' + 'academic' via 'all'
+  if (hasAudioInput && !prompt.trim()) return "all";
+  const p = prompt.toLowerCase();
+
+  const wantsDevice =
+    /\b(device|pc|laptop|komputer|hp|android|ghost|file|folder|dir|ambil|download|kirim file|screen|screenshot|layar|cmd|shell|command|ram|baterai|battery|word|dokumen|cari file|baca file|notif|notifikasi)\b/i.test(
+      p,
+    );
+  const wantsAcademic =
+    /\b(erzysh|jadwal|kuliah|tugas|uas|ujian|khs|ipk|sks|matkul|dosen|kalender|note|notes|catatan|notebook|kuota|xl|deploy|vercel|profil|profile|akun|wabot|cluster|reminder|pengingat|db|discord)\b/i.test(
+      p,
+    );
+
+  if (wantsDevice && wantsAcademic) return "all";
+  if (wantsDevice) return "desktop";
+  if (wantsAcademic) return "academic";
+  return "none";
+}
+
+function prepareErzyshToolArgs(
+  toolName: string,
+  rawArgs: Record<string, unknown>,
+  session: ErzyshSession | null | undefined,
+): { blocked?: string; args: Record<string, unknown> } {
+  if (!ERZYSH_ACCOUNT_TOOLS.has(toolName)) {
+    return { args: rawArgs };
+  }
+  if (!session) {
+    return {
+      blocked:
+        "Fitur akun Erzysh membutuhkan login (tidak bisa guest). Minta user login dulu lewat `.login <username> <password>` di DM.",
+      args: rawArgs,
+    };
+  }
+  return {
+    args: {
+      ...rawArgs,
+      userId: session.userId,
+    },
+  };
+}
 
 export const DEFAULT_LIVE_MODEL = "gemini-4-live";
 export const DEFAULT_VOICE = "Kore";
@@ -82,6 +149,7 @@ export interface AiAgentOptions {
   audioOutput?: boolean;
   voiceName?: string;
   audioInput?: AiAudioInput;
+  erzyshSession?: ErzyshSession | null;
 }
 
 export interface AiAgentResult {
@@ -283,6 +351,7 @@ async function runLiveApiSession(params: {
   voiceName: string;
   audioInput?: AiAudioInput;
   maxSteps: number;
+  erzyshSession?: ErzyshSession | null;
 }): Promise<AiAgentResult> {
   const {
     apiKey,
@@ -296,6 +365,7 @@ async function runLiveApiSession(params: {
     voiceName,
     audioInput,
     maxSteps,
+    erzyshSession,
   } = params;
 
   const pcmInput = audioInput
@@ -490,12 +560,26 @@ async function runLiveApiSession(params: {
               continue;
             }
 
+            const prepared = prepareErzyshToolArgs(
+              fc.name,
+              fc.args || {},
+              erzyshSession,
+            );
+            if (prepared.blocked) {
+              functionResponses.push({
+                ...(fc.id ? { id: fc.id } : {}),
+                name: fc.name,
+                response: { ok: false, error: prepared.blocked },
+              });
+              continue;
+            }
+
             generateLog(
               { type: "info", system: "AiLive" },
               `Calling MCP tool: ${fc.name}`,
             );
             toolsUsed.push(fc.name);
-            const res = await callMcpTool(fc.name, fc.args || {}, profile);
+            const res = await callMcpTool(fc.name, prepared.args, profile);
             for (const u of res.imageUrls) {
               if (!imageUrls.includes(u)) imageUrls.push(u);
             }
@@ -618,14 +702,19 @@ export async function runAiMcpAgent(
   }
 
   const useLiveTransport = isLiveApiModel(model);
-  const profile = options.profile || "all";
+  const smartProfile = options.profile
+    ? options.profile
+    : detectSmartProfile(userPrompt, Boolean(options.audioInput));
+  const profile: McpProfile = smartProfile === "none" ? "all" : smartProfile;
   const allowWrite = Boolean(options.allowWrite);
-  const maxSteps = options.maxSteps ?? 6;
+  const maxSteps = options.maxSteps ?? 5;
+  const erzyshSession = options.erzyshSession ?? null;
 
   const mcpCfg = getMcpConfig();
-  let functionDeclarations = mcpCfg.configured
-    ? await getGeminiToolDeclarations(profile)
-    : [];
+  let functionDeclarations =
+    mcpCfg.configured && smartProfile !== "none"
+      ? compactDeclarationsForLive(await getGeminiToolDeclarations(profile))
+      : [];
 
   if (!allowWrite) {
     functionDeclarations = functionDeclarations.filter(
@@ -633,16 +722,20 @@ export async function runAiMcpAgent(
     );
   }
 
+  const accountContext = erzyshSession
+    ? `Akun Erzysh aktif: username="${erzyshSession.username}", userId="${erzyshSession.userId}", role=${erzyshSession.isAdmin ? "admin" : "user"}. Selalu gunakan userId ini untuk aksi akun Erzysh.`
+    : "User BELUM login akun Erzysh. Jika user meminta aksi akun Erzysh (jadwal tambahan, catatan, tugas, profil), minta user login dulu lewat `.login <username> <password>` di DM.";
+
   const systemInstruction = [
-    "Kamu adalah asisten pribadi Erzysh yang terhubung ke WhatsApp Bot (Wabot v2) dan Erzysh Ghost Hub MCP.",
-    `Waktu saat ini (WIB / Asia/Jakarta): ${getJakartaTimeString()}.`,
+    "Kamu asisten Erzysh di WhatsApp (Wabot v2 + Ghost Hub MCP).",
+    `Waktu WIB: ${getJakartaTimeString()}.`,
+    accountContext,
     audioOutput
-      ? "Kamu sedang berbicara dalam format pesan suara (Voice Note). Jawab secara natural, jelas, ekspresif, dalam Bahasa Indonesia tanpa simbol markdown seperti bintang atau backtick."
-      : "Jawab dalam Bahasa Indonesia yang ringkas, jelas, dan rapi untuk tampilan WhatsApp (gunakan *bold*, _italic_, dan `code` seperlunya).",
-    "Gunakan tool MCP yang tersedia bila diperlukan untuk website Erzysh (jadwal, tugas, catatan, kuota, deployment, DBaaS) atau perangkat Ghost Agent (daftar device, info sistem, baca file, screenshot).",
+      ? "Mode Voice Note: jawab natural Bahasa Indonesia tanpa simbol markdown."
+      : "Jawab ringkas & rapi untuk WhatsApp (Bahasa Indonesia).",
     allowWrite
-      ? "Mode --allow-write aktif: kamu boleh menjalankan tool mutasi/shell jika diminta secara eksplisit."
-      : "Mode read-only aktif: jangan mencoba menjalankan command shell, menulis file, atau menghapus data. Jika user meminta aksi tersebut, sarankan menambahkan flag `--allow-write`.",
+      ? "Mode --allow-write aktif."
+      : "Mode read-only: jangan jalankan shell/write/delete; sarankan `--allow-write` jika perlu.",
     "Jangan mengarang data; laporkan apa adanya dari hasil tool.",
   ].join("\n");
 
@@ -659,6 +752,7 @@ export async function runAiMcpAgent(
       voiceName,
       audioInput: options.audioInput,
       maxSteps,
+      erzyshSession,
     });
   }
 
@@ -753,13 +847,24 @@ export async function runAiMcpAgent(
         continue;
       }
 
+      const prepared = prepareErzyshToolArgs(toolName, toolArgs, erzyshSession);
+      if (prepared.blocked) {
+        responseParts.push({
+          functionResponse: {
+            name: toolName,
+            response: { ok: false, error: prepared.blocked },
+          },
+        });
+        continue;
+      }
+
       generateLog(
         { type: "info", system: "AiAgent" },
         `Calling MCP tool: ${toolName}`,
       );
       toolsUsed.push(toolName);
 
-      const toolResult = await callMcpTool(toolName, toolArgs, profile);
+      const toolResult = await callMcpTool(toolName, prepared.args, profile);
       for (const u of toolResult.imageUrls) {
         if (!imageUrls.includes(u)) imageUrls.push(u);
       }
@@ -769,7 +874,7 @@ export async function runAiMcpAgent(
           name: toolName,
           response: {
             ok: toolResult.ok,
-            result: toolResult.text.slice(0, 12_000),
+            result: toolResult.text.slice(0, 4_500),
           },
         },
       });

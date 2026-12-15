@@ -10,6 +10,7 @@ import {
   PRESET_VOICES,
   runAiMcpAgent,
 } from "../../../services/ai-agent";
+import { ErzyshAuth } from "../../../services/erzysh-auth";
 import {
   type McpProfile,
   normalizeMcpProfile,
@@ -105,7 +106,7 @@ export default {
       return;
     }
 
-    let profile: McpProfile = "all";
+    let profile: McpProfile | undefined;
     let allowWrite = false;
     let useLive = false;
     let audioOutput = invoked === "say" || invoked === "speak";
@@ -164,6 +165,8 @@ export default {
       return;
     }
 
+    const erzyshSession = await ErzyshAuth.getSessionForMessage(message);
+
     try {
       const result = await runAiMcpAgent(prompt, {
         profile,
@@ -173,6 +176,7 @@ export default {
         voiceName,
         model: modelOverride,
         audioInput,
+        erzyshSession,
       });
 
       if (result.audioBuffer) {

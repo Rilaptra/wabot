@@ -12,6 +12,7 @@ import { config } from "../core/config";
 import type { Chat } from "../../lib/types";
 import { sock } from "../core/bot";
 import { recordCommandUsage } from "../services/database";
+import { ErzyshAuth } from "../services/erzysh-auth";
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -87,6 +88,12 @@ async function checkIsAdmin(
     .filter((a): a is string => Boolean(a));
 
   if (normalizedAdmins.some((adminId) => senderCandidates.has(adminId))) {
+    return true;
+  }
+
+  // Deteksi admin lewat akun Erzysh yang sedang login (berlaku meski nomor WA berbeda)
+  const erzyshSession = ErzyshAuth.getSession(senderCandidates);
+  if (erzyshSession?.isAdmin) {
     return true;
   }
 

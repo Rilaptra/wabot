@@ -413,13 +413,77 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
       '{p}mcp call list_devices {"onlyOnline":true}',
     ],
   },
+  info: {
+    summary:
+      "Menampilkan info lengkap Wabot (versi, host, uptime, RAM, SQLite, & status login Erzysh kamu).",
+    examples: ["{p}info", "{p}about"],
+  },
+  login: {
+    summary:
+      "Login akun Erzysh (khusus DM). Wajib untuk fitur Erzysh & otomatis aktifkan akses admin jika akun admin.",
+    options: [
+      {
+        flag: "<username> <password>",
+        desc: "Kredensial akun Erzysh kamu (hanya bisa di chat pribadi / DM).",
+      },
+    ],
+    examples: ["{p}login erzysh passwordkamu"],
+  },
+  register: {
+    summary: "Daftar akun Erzysh baru (khusus DM) lalu otomatis login.",
+    options: [
+      {
+        flag: "<username> <password>",
+        desc: "Username & password untuk akun baru.",
+      },
+    ],
+    examples: ["{p}register usernamebaru passwordku"],
+  },
+  logout: {
+    summary: "Keluar dari sesi akun Erzysh di WhatsApp ini.",
+    examples: ["{p}logout"],
+  },
+  profile: {
+    summary: "Lihat atau edit profil akun Erzysh yang sedang login.",
+    options: [
+      {
+        flag: "refresh",
+        desc: "Sinkronkan ulang profil & role dari server Erzysh.",
+      },
+      {
+        flag: "edit <bio|title|email> <nilai>",
+        desc: "Perbarui bio, title, atau email profil Erzysh.",
+      },
+    ],
+    examples: [
+      "{p}profile",
+      "{p}profile refresh",
+      "{p}profile edit bio Teknik Sipil",
+    ],
+  },
   ghost: {
     summary:
-      "Kontrol cepat perangkat Ghost Agent (device online, screenshot, shell, notifikasi).",
+      "Kontrol cepat perangkat Ghost Agent tanpa token AI (device, screenshot, folder, baca/ambil file, shell, notifikasi).",
     options: [
       {
         flag: "list [--online]",
         desc: "Daftar semua PC/laptop/HP beserta RAM & baterai (alias: {p}devices).",
+      },
+      {
+        flag: "ls [device |] <path>",
+        desc: "Lihat isi folder di PC (alias: {p}ls).",
+      },
+      {
+        flag: "find [device |] <glob>",
+        desc: "Cari file dengan pola glob (alias: {p}findfile).",
+      },
+      {
+        flag: "read [device |] <path> [start-end]",
+        desc: "Baca isi file teks dari PC (alias: {p}read).",
+      },
+      {
+        flag: "getfile [device |] <path>",
+        desc: "Ambil file/folder dari PC dan kirim langsung ke WA atau link download (alias: {p}getfile).",
       },
       {
         flag: "screen [device]",
@@ -440,9 +504,10 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
     ],
     examples: [
       "{p}devices",
-      "{p}screen DESKTOP-9TT7DET (Lenovo)",
-      "{p}run DESKTOP-9TT7DET (Lenovo) | git status",
-      "{p}notify Halo | Cek tugas sekarang",
+      "{p}ls C:\\Users\\User\\Documents",
+      "{p}getfile C:\\Users\\User\\Documents\\laporan.pdf",
+      "{p}screen",
+      "{p}run git status",
     ],
   },
   site: {
@@ -575,6 +640,10 @@ export default {
       const erzyshNames = new Set([
         "cluster",
         "erzysh",
+        "login",
+        "register",
+        "logout",
+        "profile",
         "mcp",
         "ghost",
         "site",

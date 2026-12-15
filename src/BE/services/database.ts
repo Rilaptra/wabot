@@ -57,6 +57,22 @@ export function getDb(): Database {
 
     CREATE INDEX IF NOT EXISTS idx_snipe_chat_kind_time
       ON snipe_entries(chat_jid, kind, captured_at DESC, id DESC);
+
+    CREATE TABLE IF NOT EXISTS erzysh_sessions (
+      wa_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      username TEXT NOT NULL,
+      is_admin INTEGER NOT NULL DEFAULT 0,
+      email TEXT,
+      title TEXT,
+      description TEXT,
+      session_cookie TEXT,
+      logged_in_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_erzysh_sessions_userid
+      ON erzysh_sessions(user_id);
   `);
 
   // Migrasi ringan kolom blob stiker untuk snipe_entries lama
