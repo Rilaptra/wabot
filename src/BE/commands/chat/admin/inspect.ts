@@ -114,9 +114,12 @@ export default {
 
         let ffprobeStreams = "ffprobe gagal / tidak tersedia";
         try {
+          const { getFfprobeBin } =
+            await import("../../../services/ffmpeg-manager");
+          const ffprobeBin = await getFfprobeBin();
           const proc = Bun.spawn(
             [
-              "ffprobe",
+              ffprobeBin,
               "-v",
               "quiet",
               "-print_format",

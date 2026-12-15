@@ -1,3 +1,7 @@
-### Highlights
-- **Snipe & View-Once Recovery**: Added the new `snipe` command allowing users to recover recently deleted chat messages and resend view-once (vo) media.
-- **Database Store**: Integrated persistent tracking for deleted and view-once messages utilizing SQLite storage.
+### wabot v2.6.0
+
+- **New:** Added new module/feature file: src/BE/services/ffmpeg-manager.ts
+- **New:** Added new public export `ensureFfmpegInstalled` in src/BE/services/ffmpeg-manager.ts
+- **New:** Added new public export `getFfmpegBin` in src/BE/services/ffmpeg-manager.ts
+
+See `CHANGELOG.md` for full details.

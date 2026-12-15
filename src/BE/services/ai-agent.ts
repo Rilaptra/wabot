@@ -117,10 +117,13 @@ function getJakartaTimeString(): string {
  * Convert any WhatsApp audio buffer (OGG/MP3/M4A/MP4) to 16kHz mono 16-bit LE PCM
  * for Gemini Live API input.
  */
+import { getFfmpegBin } from "./ffmpeg-manager";
+
 async function convertAudioToPcm16k(inputBuf: Buffer): Promise<Buffer> {
+  const ffmpegBin = await getFfmpegBin();
   const proc = Bun.spawn(
     [
-      "ffmpeg",
+      ffmpegBin,
       "-y",
       "-v",
       "error",
@@ -164,9 +167,10 @@ async function convertPcmToOggOpus(
   pcmBuf: Buffer,
   sampleRate = 24000,
 ): Promise<Buffer> {
+  const ffmpegBin = await getFfmpegBin();
   const proc = Bun.spawn(
     [
-      "ffmpeg",
+      ffmpegBin,
       "-y",
       "-v",
       "error",

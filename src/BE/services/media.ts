@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { addStickerExif } from "./exif";
+import { getFfmpegBin, getFfprobeBin } from "./ffmpeg-manager";
 
 const MAX_IMAGE_PIXELS = 4096 * 4096;
 
@@ -25,10 +26,11 @@ async function withTempFiles<T>(
 }
 
 async function runFfmpeg(args: string[]): Promise<void> {
+  const ffmpegBin = await getFfmpegBin();
   let proc;
   try {
     proc = Bun.spawn(
-      ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", ...args],
+      [ffmpegBin, "-y", "-hide_banner", "-loglevel", "error", ...args],
       {
         stdout: "pipe",
         stderr: "pipe",
@@ -60,9 +62,10 @@ export async function hasAudioStream(inputBuffer: Buffer): Promise<boolean> {
   const inputPath = path.join(os.tmpdir(), `wabot-probe-${id}.bin`);
   await Bun.write(inputPath, inputBuffer);
   try {
+    const ffprobeBin = await getFfprobeBin();
     const proc = Bun.spawn(
       [
-        "ffprobe",
+        ffprobeBin,
         "-v",
         "error",
         "-select_streams",
@@ -176,9 +179,10 @@ export async function getMediaDurationSeconds(
   const inputPath = path.join(os.tmpdir(), `wabot-dur-${id}.bin`);
   await Bun.write(inputPath, inputBuffer);
   try {
+    const ffprobeBin = await getFfprobeBin();
     const proc = Bun.spawn(
       [
-        "ffprobe",
+        ffprobeBin,
         "-v",
         "error",
         "-show_entries",

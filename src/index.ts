@@ -14,6 +14,7 @@ import { loadConfig } from "./BE/core/config";
 import { pullRemoteBotEnv } from "./BE/core/env-store";
 import { Server } from "./BE/core/server";
 import { closeDatabase } from "./BE/services/database";
+import { ensureFfmpegInstalled } from "./BE/services/ffmpeg-manager";
 import { generateLog, progressBar } from "./BE/utils/logger";
 
 const timestamp = Date.now();
@@ -41,6 +42,7 @@ function cleanupStaleTempFiles(): void {
 
 async function main() {
   cleanupStaleTempFiles();
+  void ensureFfmpegInstalled();
   await loadConfig();
 
   progressBar(0, 3, timestamp, { title: "Initializing Control Server" });
