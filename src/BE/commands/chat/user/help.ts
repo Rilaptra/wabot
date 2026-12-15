@@ -225,6 +225,45 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
       "Inspeksi struktur JSON mentah dari pesan yang di-reply (untuk debugging Baileys).",
     examples: ["{p}inspect (reply pesan apapun)"],
   },
+  restart: {
+    summary:
+      "Restart layanan Wabot atau Ghost Agent tanpa merestart komputer/device (khusus admin).",
+    options: [
+      { flag: "wabot [device]", desc: "Flush auth & restart Wabot (default)." },
+      {
+        flag: "ghost [device]",
+        desc: "Restart aplikasi Ghost Agent di host lokal atau device tertentu.",
+      },
+      { flag: "all", desc: "Restart Ghost Agent beserta sidecar Wabot." },
+    ],
+    examples: [
+      "{p}restart",
+      "{p}restart wabot",
+      "{p}restart ghost",
+      "{p}restart all",
+    ],
+  },
+  update: {
+    summary:
+      "Cek & terapkan update terbaru untuk Wabot atau Ghost Agent (khusus admin).",
+    options: [
+      {
+        flag: "wabot [device]",
+        desc: "Jalankan git pull + bun install (jika perlu) lalu restart Wabot (default).",
+      },
+      {
+        flag: "ghost [device]",
+        desc: "Unduh binary Ghost Agent terbaru & restart aplikasinya.",
+      },
+      { flag: "all", desc: "Update Wabot dan Ghost Agent sekaligus." },
+    ],
+    examples: [
+      "{p}update",
+      "{p}update wabot",
+      "{p}update ghost",
+      "{p}update all",
+    ],
+  },
   cluster: {
     summary: "Pantau & kontrol multi-device failover Wabot ↔ Erzysh Ghost Hub.",
     options: [

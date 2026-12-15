@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0] - 2026-12-15
+
+### ✨ Added
+
+- Added new module/feature file: src/BE/commands/chat/admin/restart.ts.
+- Added new module/feature file: src/BE/commands/chat/admin/update.ts.
+- Added new public export `triggerGracefulRestart` in src/BE/core/auto-updater.ts.
+
 ## [2.6.0] - 2026-12-15
 
 ### ✨ Added

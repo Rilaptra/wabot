@@ -243,6 +243,17 @@ export async function checkAndApplyAutoUpdate(
   }
 }
 
+export function triggerGracefulRestart(
+  reason = "MANUAL_RESTART",
+  delayMs = 1200,
+): boolean {
+  if (!shutdownHandler) return false;
+  setTimeout(() => {
+    void shutdownHandler?.(reason);
+  }, delayMs);
+  return true;
+}
+
 export function startAutoUpdater(
   onShutdown: (signal: string) => Promise<void>,
 ): void {
