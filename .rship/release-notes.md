@@ -1,6 +1,5 @@
-### wabot v2.8.0
+### wabot v2.9.0
 
-- **New:** Added new public export `StickerMessageWithAudio` in src/BE/services/snipe-store.ts
-- **New:** Added new public export `extractStickerFromMessage` in src/BE/services/snipe-store.ts
+- **New:** Added new module/feature file: src/BE/services/inspect-service.ts
 
 See `CHANGELOG.md` for full details.

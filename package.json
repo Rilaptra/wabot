@@ -1,6 +1,6 @@
 {
   "name": "wabot",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "description": "WhatsApp Bot v2 — Bun v1.4.5 native (bun:sqlite auth, Bun.serve, Bun.Image, Baileys v7)",
   "license": "ISC",
   "author": "Erzy.sh",

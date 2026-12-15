@@ -8,6 +8,7 @@ import {
 import { generateLog } from "../utils/logger";
 import { sock } from "../core/bot";
 import { getDb } from "./database";
+import { InspectService } from "./inspect-service";
 import { SnipeStore, unwrapViewOnceMessage } from "./snipe-store";
 
 interface SendTask {
@@ -143,6 +144,52 @@ export class Messages {
     return found;
   }
 
+  public static listRecentByChat(
+    remoteJid: string,
+    limit = 15,
+    excludeId?: string,
+  ): WAMessage[] {
+    try {
+      const safeLimit = Math.max(1, Math.min(limit, 50));
+      const rows = excludeId
+        ? getDb()
+            .query<{ payload: string }, [string, string, number]>(
+              `SELECT payload FROM messages
+               WHERE remote_jid = ?1 AND id != ?2
+               ORDER BY timestamp DESC, rowid DESC
+               LIMIT ?3`,
+            )
+            .all(remoteJid, excludeId, safeLimit)
+        : getDb()
+            .query<{ payload: string }, [string, number]>(
+              `SELECT payload FROM messages
+               WHERE remote_jid = ?1
+               ORDER BY timestamp DESC, rowid DESC
+               LIMIT ?2`,
+            )
+            .all(remoteJid, safeLimit);
+
+      const results: WAMessage[] = [];
+      for (const row of rows) {
+        try {
+          results.push(
+            JSON.parse(row.payload, BufferJSON.reviver) as WAMessage,
+          );
+        } catch {
+          // Skip malformed rows
+        }
+      }
+      return results;
+    } catch (error) {
+      generateLog(
+        { type: "error", system: "MessageStore" },
+        `Error listing recent messages for ${remoteJid}:`,
+        error,
+      );
+      return [];
+    }
+  }
+
   public static clearAll(): void {
     this.cache.clear();
     try {
@@ -258,6 +305,9 @@ export class Messages {
         }
 
         this.add(msg);
+
+        // Hook pasif untuk .inspect watch (one-shot, anti-spam)
+        void InspectService.handleIncomingMessage(msg);
       }
     });
 

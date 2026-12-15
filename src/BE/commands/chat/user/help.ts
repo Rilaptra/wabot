@@ -231,8 +231,40 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
   },
   inspect: {
     summary:
-      "Inspeksi struktur JSON mentah dari pesan yang di-reply (untuk debugging Baileys).",
-    examples: ["{p}inspect (reply pesan apapun)"],
+      "Universal debugger untuk segala jenis pesan WhatsApp (button, interactive, poll, stiker, dll.) tanpa wajib reply.",
+    options: [
+      {
+        flag: "[nomor]",
+        desc: "Inspect pesan terbaru ke-N di chat ini tanpa reply (default: 1 = pesan terakhir).",
+      },
+      {
+        flag: "list [N]",
+        desc: "Lihat daftar N pesan terbaru di chat ini beserta tipe proto-nya (maks 20).",
+      },
+      {
+        flag: "watch [detik] [--silent]",
+        desc: "Mode one-shot pasif: tangkap 1 pesan berikutnya yang masuk lalu otomatis mati (anti-spam).",
+      },
+      {
+        flag: "id <messageId>",
+        desc: "Inspect pesan spesifik dari SQLite berdasarkan ID-nya.",
+      },
+      {
+        flag: "dumps | clear",
+        desc: "Lihat daftar snapshot tersimpan (auto-prune maks 20) atau bersihkan `debug_inspect/`.",
+      },
+      {
+        flag: "--nomedia",
+        desc: "Lewati unduh media (hanya dump JSON & struktur proto).",
+      },
+    ],
+    examples: [
+      "{p}inspect (reply atau otomatis pesan terakhir)",
+      "{p}inspect 2",
+      "{p}inspect list",
+      "{p}inspect watch 60 --silent",
+      "{p}inspect dumps",
+    ],
   },
   restart: {
     summary:

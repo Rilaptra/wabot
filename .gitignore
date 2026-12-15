@@ -6,6 +6,7 @@ baileys.log
 wabot.sqlite
 wabot.sqlite-wal
 debug_sticker/
+debug_inspect/
 wabot.sqlite-shm
 config.json
 .rship/
