@@ -1,7 +1,5 @@
-### wabot v2.7.0
+### wabot v2.7.1
 
-- **New:** Added new module/feature file: src/BE/commands/chat/admin/restart.ts
-- **New:** Added new module/feature file: src/BE/commands/chat/admin/update.ts
-- **New:** Added new public export `triggerGracefulRestart` in src/BE/core/auto-updater.ts
+- Modified 4 file(s) without public API additions or removals
 
 See `CHANGELOG.md` for full details.

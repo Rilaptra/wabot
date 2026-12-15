@@ -100,14 +100,23 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
     examples: ["{p}toimg (reply stiker)"],
   },
   toaudio: {
-    summary: "Ekstrak audio MP3 dari video atau Sound Sticker.",
+    summary:
+      "Ekstrak audio MP3 atau Voice Note (--vn) dari video maupun Sound Sticker (animasi/statis).",
     options: [
       {
+        flag: "--vn",
+        desc: "Kirim hasil audio sebagai Voice Note (PTT).",
+      },
+      {
         flag: "(reply video/stiker)",
-        desc: "Reply video atau Sound Sticker untuk diambil suaranya.",
+        desc: "Reply video atau Sound Sticker (animasi/statis) untuk diambil suaranya.",
       },
     ],
-    examples: ["{p}toaudio (reply video)", "{p}mp3 (reply video)"],
+    examples: [
+      "{p}toaudio (reply video/stiker)",
+      "{p}toaudio --vn (reply stiker)",
+      "{p}mp3 (reply stiker)",
+    ],
   },
   steal: {
     summary: "Ganti nama Pack & Author (EXIF) dari stiker yang sudah ada.",

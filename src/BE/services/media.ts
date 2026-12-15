@@ -341,10 +341,15 @@ export async function convertToMp4(
  */
 export async function extractAudio(
   inputBuffer: Buffer,
-  options: { asVoiceNote?: boolean; maxSeconds?: number } = {},
+  options: {
+    asVoiceNote?: boolean;
+    maxSeconds?: number;
+    inputExt?: string;
+  } = {},
 ): Promise<Buffer> {
   const ext = options.asVoiceNote ? "ogg" : "mp3";
-  return withTempFiles(inputBuffer, "mp4", ext, async (inPath, outPath) => {
+  const inExt = options.inputExt || "mp4";
+  return withTempFiles(inputBuffer, inExt, ext, async (inPath, outPath) => {
     const args = ["-i", inPath, "-vn"];
     if (options.maxSeconds) {
       args.push("-t", String(options.maxSeconds));

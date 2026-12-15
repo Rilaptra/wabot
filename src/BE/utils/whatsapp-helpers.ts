@@ -1,5 +1,6 @@
 import {
   downloadMediaMessage,
+  extractMessageContent,
   type WAMessage,
   type proto,
   S_WHATSAPP_NET,
@@ -104,6 +105,14 @@ function unwrapSticker(msg: WAMessage): WAMessage | null {
     return {
       ...msg,
       message: { stickerMessage: audioSticker },
+    } as WAMessage;
+  }
+
+  const extracted = extractMessageContent(msg.message);
+  if (extracted?.stickerMessage) {
+    return {
+      ...msg,
+      message: { stickerMessage: extracted.stickerMessage },
     } as WAMessage;
   }
 
