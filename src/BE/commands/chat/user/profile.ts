@@ -23,7 +23,7 @@ export default {
     "Lihat atau perbarui profil akun Erzysh yang sedang login di WhatsApp.",
   aliases: ["me", "akun", "account"],
   category: ["chat", "group"],
-  usage: "profile [refresh | edit <bio|title|email> <nilai>]",
+  usage: "profile [refresh | edit <bio|title|email|wa> <nilai>]",
   async execute(message, args, chat) {
     const p = config.prefix[0] || ".";
     const session = await ErzyshAuth.requireSession(message, chat);
@@ -66,6 +66,7 @@ export default {
               `• \`${p}profile edit bio <deskripsi baru>\``,
               `• \`${p}profile edit title <gelar/label>\``,
               `• \`${p}profile edit email <email@domain.com>\``,
+              `• \`${p}profile edit wa <nomor|me|off>\` _(notifikasi WA)_`,
             ].join("\n"),
           },
           true,
@@ -74,19 +75,34 @@ export default {
         return;
       }
 
-      const patch: { email?: string; title?: string; description?: string } =
-        {};
+      const { displayId } = await resolveMessageSenderIds(message);
+      const patch: {
+        email?: string;
+        title?: string;
+        description?: string;
+        whatsappNumber?: string;
+        whatsappNotifications?: { enabled?: boolean };
+      } = {};
       if (field === "bio" || field === "desc" || field === "description") {
         patch.description = value;
       } else if (field === "title" || field === "label") {
         patch.title = value;
       } else if (field === "email") {
         patch.email = value;
+      } else if (field === "wa" || field === "whatsapp" || field === "hp") {
+        const lower = value.toLowerCase();
+        if (lower === "off" || lower === "clear" || lower === "hapus") {
+          patch.whatsappNumber = "";
+          patch.whatsappNotifications = { enabled: false };
+        } else {
+          patch.whatsappNumber = lower === "me" ? displayId : value;
+          patch.whatsappNotifications = { enabled: true };
+        }
       } else {
         await Messages.send(
           chat.id,
           {
-            text: `> _Field \`${field}\` tidak dikenal. Pilih: \`bio\`, \`title\`, atau \`email\`._`,
+            text: `> _Field \`${field}\` tidak dikenal. Pilih: \`bio\`, \`title\`, \`email\`, atau \`wa\`._`,
           },
           true,
           { quoted: message },
@@ -127,7 +143,8 @@ export default {
           `├ Email: \`${session.email || "-"}\``,
           `├ Bio: ${session.description || "_(kosong)_"}`,
           `├ Login sejak: \`${formatWibDate(session.loggedInAt)} WIB\``,
-          `╰───「 \`${p}profile refresh\` • \`${p}logout\` 」`,
+          `├ Notifikasi WA: ketik \`${p}notif\` untuk lihat/atur`,
+          `╰───「 \`${p}profile refresh\` • \`${p}notif\` • \`${p}logout\` 」`,
         ].join("\n"),
       },
       true,

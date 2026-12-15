@@ -554,6 +554,14 @@ export class ErzyshAuth {
       email?: string;
       title?: string;
       description?: string;
+      whatsappNumber?: string;
+      whatsappNotifications?: {
+        enabled?: boolean;
+        digest?: boolean;
+        tugas?: boolean;
+        jadwal?: boolean;
+        notebook?: boolean;
+      };
     },
   ): Promise<
     { ok: true; session: ErzyshSession } | { ok: false; error: string }

@@ -1,5 +1,5 @@
-### wabot v2.11.0
+### wabot v2.12.0
 
-- **New:** Added new public export `AiProgressEvent` in src/BE/services/ai-agent.ts
+- **New:** Added new module/feature file: src/BE/commands/chat/user/notif.ts
 
 See `CHANGELOG.md` for full details.
