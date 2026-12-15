@@ -337,8 +337,8 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
       "{p}snipe (sambil reply foto/video sekali lihat)",
     ],
     notes: [
-      "Pesan terhapus dan media sekali lihat disimpan ke SQLite (maks 30 per kategori per chat).",
-      "Media yang sudah dihapus tetap bisa dikirim ulang selama masih tersedia di CDN WhatsApp.",
+      "Pesan terhapus (termasuk stiker statis, animasi, dan Sound Sticker) serta media sekali lihat disimpan ke SQLite (maks 30 per kategori per chat).",
+      "Stiker yang dihapus langsung di-cache lokal dan otomatis dikirim ulang sebagai stiker (lengkap dengan suaranya jika Sound Sticker).",
     ],
   },
   erzysh: {

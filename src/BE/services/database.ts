@@ -59,6 +59,18 @@ export function getDb(): Database {
       ON snipe_entries(chat_jid, kind, captured_at DESC, id DESC);
   `);
 
+  // Migrasi ringan kolom blob stiker untuk snipe_entries lama
+  const snipeCols = db
+    .query<{ name: string }, []>("PRAGMA table_info(snipe_entries)")
+    .all()
+    .map((c) => c.name);
+  if (!snipeCols.includes("media_blob")) {
+    db.exec("ALTER TABLE snipe_entries ADD COLUMN media_blob BLOB;");
+  }
+  if (!snipeCols.includes("audio_blob")) {
+    db.exec("ALTER TABLE snipe_entries ADD COLUMN audio_blob BLOB;");
+  }
+
   dbInstance = db;
   generateLog(
     { type: "info", system: "SQLite" },

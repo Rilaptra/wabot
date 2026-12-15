@@ -1,12 +1,17 @@
 import {
   downloadMediaMessage,
   extractMessageContent,
+  generateWAMessageFromContent,
+  prepareWAMessageMedia,
+  proto,
   type WAMessage,
 } from "@whiskeysockets/baileys";
 import type { MessageCommands } from "../../../../lib/types";
+import { sock } from "../../../core/bot";
 import { config } from "../../../core/config";
 import { Messages } from "../../../services/message-store";
 import {
+  extractStickerFromMessage,
   SnipeStore,
   type SnipeEntry,
   type SnipeKind,
@@ -164,14 +169,122 @@ async function sendSnipedEntry(
     }
   }
 
+  // Stiker yang dihapus (stiker statis, animasi, maupun Sound Sticker)
+  const stickerInfo = extractStickerFromMessage(entry.message);
+  if (stickerInfo) {
+    try {
+      const stickerBuf =
+        entry.mediaBlob ||
+        ((await downloadMediaMessage(
+          stickerInfo.wrapped,
+          "buffer",
+          {},
+        )) as Buffer);
+
+      let audioBuf: Buffer | null = entry.audioBlob;
+      if (!audioBuf && stickerInfo.sticker.audioMessage) {
+        try {
+          const audioWrapper: WAMessage = {
+            key: stickerInfo.wrapped.key,
+            message: { audioMessage: stickerInfo.sticker.audioMessage },
+          };
+          audioBuf = (await downloadMediaMessage(
+            audioWrapper,
+            "buffer",
+            {},
+          )) as Buffer;
+        } catch {
+          audioBuf = null;
+        }
+      }
+
+      const isAnimated = Boolean(stickerInfo.sticker.isAnimated);
+
+      await Messages.send(
+        chatId,
+        { text: headerLines.join("\n"), mentions },
+        true,
+        { quoted: quotedMessage },
+      );
+
+      if (audioBuf && stickerInfo.sticker.audioMessage) {
+        const seconds = Number(stickerInfo.sticker.audioMessage.seconds) || 0;
+        const mimetype =
+          stickerInfo.sticker.audioMessage.mimetype || "audio/ogg; codecs=opus";
+        const [stickerMedia, audioMedia] = await Promise.all([
+          prepareWAMessageMedia(
+            { sticker: stickerBuf, isAnimated },
+            { upload: sock.waUploadToServer },
+          ),
+          prepareWAMessageMedia(
+            {
+              audio: audioBuf,
+              mimetype,
+              ptt: false,
+              ...(seconds > 0 ? { seconds } : {}),
+            },
+            { upload: sock.waUploadToServer },
+          ),
+        ]);
+
+        const audioMsg = audioMedia.audioMessage;
+        if (audioMsg) {
+          audioMsg.ptt = undefined;
+          if (!audioMsg.seconds && seconds > 0) {
+            audioMsg.seconds = seconds;
+          }
+        }
+
+        const waMsg = generateWAMessageFromContent(
+          chatId,
+          proto.Message.create({
+            audioStickerMessage: {
+              message: {
+                stickerMessage: {
+                  ...stickerMedia.stickerMessage,
+                  isAnimated,
+                  audioMessage: audioMsg,
+                },
+              },
+            },
+          }),
+          {
+            userJid: sock.user?.id || "",
+            quoted: quotedMessage,
+          },
+        );
+
+        await sock.relayMessage(chatId, waMsg.message!, {
+          messageId: waMsg.key.id!,
+        });
+        Messages.add(waMsg);
+      } else {
+        await Messages.send(chatId, { sticker: stickerBuf, isAnimated }, true, {
+          quoted: quotedMessage,
+        });
+      }
+      return;
+    } catch {
+      await Messages.send(
+        chatId,
+        {
+          text: `${headerLines.join("\n")}\n\n> _Stiker sudah tidak tersedia di server WhatsApp dan belum sempat ter-cache._`,
+          mentions,
+        },
+        true,
+        { quoted: quotedMessage },
+      );
+      return;
+    }
+  }
+
   const content = extractMessageContent(entry.message.message);
 
-  // Media non-viewOnce yang dihapus (gambar, video, stiker, audio, dokumen)
+  // Media non-viewOnce yang dihapus (gambar, video, audio, dokumen)
   if (
     content &&
     (content.imageMessage ||
       content.videoMessage ||
-      content.stickerMessage ||
       content.audioMessage ||
       content.documentMessage)
   ) {
@@ -211,19 +324,6 @@ async function sendSnipedEntry(
           true,
           { quoted: quotedMessage },
         );
-        return;
-      }
-
-      if (content.stickerMessage) {
-        await Messages.send(
-          chatId,
-          { text: headerLines.join("\n"), mentions },
-          true,
-          { quoted: quotedMessage },
-        );
-        await Messages.send(chatId, { sticker: buffer }, true, {
-          quoted: quotedMessage,
-        });
         return;
       }
 

@@ -1,5 +1,6 @@
 import {
   BufferJSON,
+  downloadMediaMessage,
   extractMessageContent,
   type WAMessage,
   type proto,
@@ -10,6 +11,10 @@ import { generateLog } from "../utils/logger";
 export type SnipeKind = "deleted" | "viewonce";
 export type SnipeMediaType =
   "text" | "image" | "video" | "audio" | "sticker" | "document" | "other";
+
+export type StickerMessageWithAudio = proto.Message.IStickerMessage & {
+  audioMessage?: proto.Message.IAudioMessage;
+};
 
 export interface SnipeEntry {
   id: number;
@@ -24,6 +29,8 @@ export interface SnipeEntry {
   originalTimestamp: number | null;
   capturedAt: number;
   message: WAMessage;
+  mediaBlob: Buffer | null;
+  audioBlob: Buffer | null;
 }
 
 export interface UnwrappedViewOnce {
@@ -33,6 +40,54 @@ export interface UnwrappedViewOnce {
 }
 
 const MAX_ENTRIES_PER_CHAT_KIND = 30;
+const MAX_CACHED_BLOB_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Mengekstrak stickerMessage dari pesan stiker biasa, ephemeral, maupun audioStickerMessage (Sound Sticker).
+ */
+export function extractStickerFromMessage(
+  msg: WAMessage | null | undefined,
+): { wrapped: WAMessage; sticker: StickerMessageWithAudio } | null {
+  if (!msg?.message) return null;
+
+  const raw = msg.message as Record<string, unknown>;
+  const audioSticker = (
+    raw.audioStickerMessage as
+      { message?: { stickerMessage?: StickerMessageWithAudio } } | undefined
+  )?.message?.stickerMessage;
+
+  if (audioSticker) {
+    return {
+      wrapped: {
+        ...msg,
+        message: { stickerMessage: audioSticker },
+      } as WAMessage,
+      sticker: audioSticker,
+    };
+  }
+
+  const content = extractMessageContent(msg.message);
+  const extractedSticker = content?.stickerMessage as
+    StickerMessageWithAudio | undefined;
+  if (extractedSticker) {
+    return {
+      wrapped: {
+        ...msg,
+        message: { stickerMessage: extractedSticker },
+      } as WAMessage,
+      sticker: extractedSticker,
+    };
+  }
+
+  if (msg.message.stickerMessage) {
+    return {
+      wrapped: msg,
+      sticker: msg.message.stickerMessage as StickerMessageWithAudio,
+    };
+  }
+
+  return null;
+}
 
 /**
  * Membuka lapisan ephemeral/viewOnce untuk mendeteksi media sekali lihat (gambar/video/audio).
@@ -114,6 +169,20 @@ export function extractMessageSummary(msg: WAMessage): {
     };
   }
 
+  const stickerInfo = extractStickerFromMessage(msg);
+  if (stickerInfo) {
+    const hasSound = Boolean(stickerInfo.sticker.audioMessage);
+    const isAnim = Boolean(stickerInfo.sticker.isAnimated);
+    const label = hasSound
+      ? isAnim
+        ? "[Sound Sticker Animasi]"
+        : "[Sound Sticker]"
+      : isAnim
+        ? "[Stiker Animasi]"
+        : "[Stiker]";
+    return { mediaType: "sticker", textPreview: label };
+  }
+
   const content = extractMessageContent(msg.message);
   if (!content) {
     return { mediaType: "other", textPreview: "" };
@@ -130,9 +199,6 @@ export function extractMessageSummary(msg: WAMessage): {
       mediaType: "video",
       textPreview: content.videoMessage.caption || "",
     };
-  }
-  if (content.stickerMessage) {
-    return { mediaType: "sticker", textPreview: "[Stiker]" };
   }
   if (content.audioMessage) {
     return {
@@ -177,6 +243,8 @@ interface SnipeDbRow {
   original_timestamp: number | null;
   captured_at: number;
   payload: string;
+  media_blob: Uint8Array | null;
+  audio_blob: Uint8Array | null;
 }
 
 function mapRow(row: SnipeDbRow): SnipeEntry | null {
@@ -195,6 +263,8 @@ function mapRow(row: SnipeDbRow): SnipeEntry | null {
       originalTimestamp: row.original_timestamp,
       capturedAt: row.captured_at,
       message: parsed,
+      mediaBlob: row.media_blob ? Buffer.from(row.media_blob) : null,
+      audioBlob: row.audio_blob ? Buffer.from(row.audio_blob) : null,
     };
   } catch (error) {
     generateLog(
@@ -284,12 +354,84 @@ export class SnipeStore {
     }
   }
 
+  private static async cacheStickerMedia(
+    chatJid: string,
+    kind: SnipeKind,
+    messageId: string,
+    msg: WAMessage,
+  ): Promise<void> {
+    const stickerInfo = extractStickerFromMessage(msg);
+    if (!stickerInfo) return;
+
+    try {
+      const stickerBuf = (await downloadMediaMessage(
+        stickerInfo.wrapped,
+        "buffer",
+        {},
+      )) as Buffer;
+
+      let audioBuf: Buffer | null = null;
+      if (stickerInfo.sticker.audioMessage) {
+        try {
+          const audioWrapper: WAMessage = {
+            key: stickerInfo.wrapped.key,
+            message: { audioMessage: stickerInfo.sticker.audioMessage },
+          };
+          audioBuf = (await downloadMediaMessage(
+            audioWrapper,
+            "buffer",
+            {},
+          )) as Buffer;
+        } catch {
+          audioBuf = null;
+        }
+      }
+
+      const validMedia =
+        stickerBuf &&
+        stickerBuf.length > 0 &&
+        stickerBuf.length <= MAX_CACHED_BLOB_BYTES
+          ? stickerBuf
+          : null;
+      const validAudio =
+        audioBuf &&
+        audioBuf.length > 0 &&
+        audioBuf.length <= MAX_CACHED_BLOB_BYTES
+          ? audioBuf
+          : null;
+
+      if (!validMedia && !validAudio) return;
+
+      const db = getDb();
+      db.query(
+        `UPDATE snipe_entries
+         SET media_blob = COALESCE(?1, media_blob),
+             audio_blob = COALESCE(?2, audio_blob)
+         WHERE chat_jid = ?3 AND kind = ?4 AND message_id = ?5`,
+      ).run(validMedia, validAudio, chatJid, kind, messageId);
+    } catch (error) {
+      generateLog(
+        { type: "warn", system: "SnipeStore" },
+        `Gagal cache media stiker untuk snipe ${messageId}:`,
+        error,
+      );
+    }
+  }
+
   public static recordDeleted(
     chatJid: string,
     originalMsg: WAMessage,
     deletedByJid?: string | null,
   ): void {
     this.save(chatJid, "deleted", originalMsg, deletedByJid);
+    if (originalMsg.key?.id && extractStickerFromMessage(originalMsg)) {
+      void this.cacheStickerMedia(
+        chatJid,
+        "deleted",
+        originalMsg.key.id,
+        originalMsg,
+      );
+    }
   }
 
   public static recordViewOnce(chatJid: string, msg: WAMessage): void {
