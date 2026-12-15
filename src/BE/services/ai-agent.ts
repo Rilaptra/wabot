@@ -140,6 +140,24 @@ export interface AiAudioInput {
   mimeType: string;
 }
 
+export interface AiProgressEvent {
+  phase:
+    | "init"
+    | "loading_tools"
+    | "thinking"
+    | "tool_start"
+    | "tool_done"
+    | "audio_render"
+    | "done";
+  step: number;
+  maxSteps: number;
+  toolName?: string;
+  toolArgsPreview?: string;
+  toolOk?: boolean;
+  detail?: string;
+  toolsUsedCount: number;
+}
+
 export interface AiAgentOptions {
   profile?: McpProfile;
   allowWrite?: boolean;
@@ -150,6 +168,7 @@ export interface AiAgentOptions {
   voiceName?: string;
   audioInput?: AiAudioInput;
   erzyshSession?: ErzyshSession | null;
+  onProgress?: (event: AiProgressEvent) => void;
 }
 
 export interface AiAgentResult {
@@ -160,6 +179,69 @@ export interface AiAgentResult {
   imageUrls: string[];
   model: string;
   mode: "rest" | "live";
+  stepsTaken?: number;
+}
+
+const DEFAULT_MAX_STEPS = 15;
+const MAX_ALLOWED_STEPS = 25;
+
+function emitProgress(
+  cb: ((event: AiProgressEvent) => void) | undefined,
+  event: AiProgressEvent,
+): void {
+  if (!cb) return;
+  try {
+    cb(event);
+  } catch {
+    // Ignore listener errors so progress reporting never breaks agent execution
+  }
+}
+
+function summarizeToolArgs(args?: Record<string, unknown>): string {
+  if (!args || typeof args !== "object") return "";
+  const priorityKeys = [
+    "path",
+    "command",
+    "query",
+    "pattern",
+    "search",
+    "dataset",
+    "action",
+    "title",
+    "judul",
+    "device_id",
+    "url",
+    "file",
+  ];
+  for (const key of priorityKeys) {
+    const val = args[key];
+    if (typeof val === "string" && val.trim()) {
+      const clean = val.trim().replace(/\s+/g, " ");
+      return clean.length > 42 ? `${clean.slice(0, 39)}...` : clean;
+    }
+  }
+  for (const [key, val] of Object.entries(args)) {
+    if (key === "userId" || key === "password" || key === "content") continue;
+    if (typeof val === "string" && val.trim()) {
+      const clean = val.trim().replace(/\s+/g, " ");
+      return clean.length > 42 ? `${clean.slice(0, 39)}...` : clean;
+    }
+    if (typeof val === "number" || typeof val === "boolean") {
+      return `${key}=${String(val)}`;
+    }
+  }
+  return "";
+}
+
+function getToolCallSignature(
+  name: string,
+  args?: Record<string, unknown>,
+): string {
+  try {
+    return `${name}:${JSON.stringify(args || {})}`;
+  } catch {
+    return name;
+  }
 }
 
 export function isLiveApiModel(model: string): boolean {
@@ -352,6 +434,7 @@ async function runLiveApiSession(params: {
   audioInput?: AiAudioInput;
   maxSteps: number;
   erzyshSession?: ErzyshSession | null;
+  onProgress?: (event: AiProgressEvent) => void;
 }): Promise<AiAgentResult> {
   const {
     apiKey,
@@ -366,6 +449,7 @@ async function runLiveApiSession(params: {
     audioInput,
     maxSteps,
     erzyshSession,
+    onProgress,
   } = params;
 
   const pcmInput = audioInput
@@ -383,11 +467,22 @@ async function runLiveApiSession(params: {
   const audioPcmChunks: Buffer[] = [];
   let outputSampleRate = 24000;
   let toolRounds = 0;
+  let lastCallSig = "";
+  let repeatCallCount = 0;
+
+  emitProgress(onProgress, {
+    phase: "init",
+    step: 0,
+    maxSteps,
+    detail: `Menghubungkan ke Gemini Live API (${model})...`,
+    toolsUsedCount: 0,
+  });
 
   await new Promise<void>((resolve, reject) => {
     let settled = false;
     let setupDone = false;
     let pendingToolCalls = 0;
+    let timeoutId: ReturnType<typeof setTimeout>;
 
     const finish = (err?: Error) => {
       if (settled) return;
@@ -407,9 +502,22 @@ async function runLiveApiSession(params: {
       else resolve();
     };
 
-    const timeoutId = setTimeout(() => {
-      finish(new Error("Sesi Gemini Live API timeout (45 detik)."));
-    }, 45_000);
+    const resetTimeout = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        finish(
+          new Error(
+            "Sesi Gemini Live API timeout (120 detik tanpa aktivitas).",
+          ),
+        );
+      }, 120_000);
+    };
+
+    timeoutId = setTimeout(() => {
+      finish(
+        new Error("Sesi Gemini Live API timeout (120 detik tanpa aktivitas)."),
+      );
+    }, 120_000);
 
     const ws = new WebSocket(wsUrl);
 
@@ -494,6 +602,14 @@ async function runLiveApiSession(params: {
 
       if (msg.setupComplete && !setupDone) {
         setupDone = true;
+        resetTimeout();
+        emitProgress(onProgress, {
+          phase: "thinking",
+          step: 1,
+          maxSteps,
+          detail: "Menganalisis permintaan di Gemini Live API...",
+          toolsUsedCount: toolsUsed.length,
+        });
         const parts: GeminiPart[] = [];
         if (pcmInput) {
           parts.push({
@@ -533,6 +649,7 @@ async function runLiveApiSession(params: {
         | undefined;
 
       if (toolCall?.functionCalls && toolCall.functionCalls.length > 0) {
+        resetTimeout();
         toolRounds++;
         if (toolRounds > maxSteps) {
           finish();
@@ -547,6 +664,28 @@ async function runLiveApiSession(params: {
           }> = [];
 
           for (const fc of toolCall.functionCalls) {
+            const argsPreview = summarizeToolArgs(fc.args);
+            const sig = getToolCallSignature(fc.name, fc.args);
+            if (sig === lastCallSig) {
+              repeatCallCount++;
+            } else {
+              lastCallSig = sig;
+              repeatCallCount = 1;
+            }
+
+            if (repeatCallCount >= 3) {
+              functionResponses.push({
+                ...(fc.id ? { id: fc.id } : {}),
+                name: fc.name,
+                response: {
+                  ok: false,
+                  error:
+                    "Deteksi pengulangan tool yang sama 3x berturut-turut. Gunakan hasil yang sudah diperoleh atau lanjut ke langkah berbeda.",
+                },
+              });
+              continue;
+            }
+
             if (!allowWrite && DANGEROUS_MCP_TOOLS.has(fc.name)) {
               functionResponses.push({
                 ...(fc.id ? { id: fc.id } : {}),
@@ -574,15 +713,35 @@ async function runLiveApiSession(params: {
               continue;
             }
 
+            emitProgress(onProgress, {
+              phase: "tool_start",
+              step: toolRounds,
+              maxSteps,
+              toolName: fc.name,
+              toolArgsPreview: argsPreview,
+              toolsUsedCount: toolsUsed.length,
+            });
+
             generateLog(
               { type: "info", system: "AiLive" },
               `Calling MCP tool: ${fc.name}`,
             );
             toolsUsed.push(fc.name);
             const res = await callMcpTool(fc.name, prepared.args, profile);
+            resetTimeout();
             for (const u of res.imageUrls) {
               if (!imageUrls.includes(u)) imageUrls.push(u);
             }
+
+            emitProgress(onProgress, {
+              phase: "tool_done",
+              step: toolRounds,
+              maxSteps,
+              toolName: fc.name,
+              toolArgsPreview: argsPreview,
+              toolOk: res.ok,
+              toolsUsedCount: toolsUsed.length,
+            });
 
             functionResponses.push({
               ...(fc.id ? { id: fc.id } : {}),
@@ -595,6 +754,14 @@ async function runLiveApiSession(params: {
           }
 
           if (!settled && ws.readyState === WebSocket.OPEN) {
+            emitProgress(onProgress, {
+              phase: "thinking",
+              step: Math.min(toolRounds + 1, maxSteps),
+              maxSteps,
+              detail:
+                "Menganalisis hasil tool & menentukan langkah berikutnya...",
+              toolsUsedCount: toolsUsed.length,
+            });
             ws.send(
               JSON.stringify({
                 toolResponse: { functionResponses },
@@ -616,6 +783,7 @@ async function runLiveApiSession(params: {
         | undefined;
 
       if (serverContent) {
+        resetTimeout();
         if (serverContent.outputTranscription?.text) {
           transcriptChunks.push(serverContent.outputTranscription.text);
         }
@@ -648,6 +816,13 @@ async function runLiveApiSession(params: {
 
   let audioBuffer: Buffer | undefined;
   if (audioOutput && audioPcmChunks.length > 0) {
+    emitProgress(onProgress, {
+      phase: "audio_render",
+      step: Math.max(1, toolRounds),
+      maxSteps,
+      detail: "Mengonversi respons suara ke Voice Note...",
+      toolsUsedCount: toolsUsed.length,
+    });
     const combinedPcm = Buffer.concat(audioPcmChunks);
     audioBuffer = await convertPcmToOggOpus(combinedPcm, outputSampleRate);
   }
@@ -668,6 +843,7 @@ async function runLiveApiSession(params: {
     imageUrls,
     model,
     mode: "live",
+    stepsTaken: Math.max(1, toolRounds),
   };
 }
 
@@ -707,10 +883,23 @@ export async function runAiMcpAgent(
     : detectSmartProfile(userPrompt, Boolean(options.audioInput));
   const profile: McpProfile = smartProfile === "none" ? "all" : smartProfile;
   const allowWrite = Boolean(options.allowWrite);
-  const maxSteps = options.maxSteps ?? 5;
+  const maxSteps = Math.max(
+    1,
+    Math.min(MAX_ALLOWED_STEPS, options.maxSteps ?? DEFAULT_MAX_STEPS),
+  );
   const erzyshSession = options.erzyshSession ?? null;
+  const onProgress = options.onProgress;
 
   const mcpCfg = getMcpConfig();
+  if (mcpCfg.configured && smartProfile !== "none") {
+    emitProgress(onProgress, {
+      phase: "loading_tools",
+      step: 0,
+      maxSteps,
+      detail: `Memuat daftar tool MCP (${profile})...`,
+      toolsUsedCount: 0,
+    });
+  }
   let functionDeclarations =
     mcpCfg.configured && smartProfile !== "none"
       ? compactDeclarationsForLive(await getGeminiToolDeclarations(profile))
@@ -736,6 +925,7 @@ export async function runAiMcpAgent(
     allowWrite
       ? "Mode --allow-write aktif."
       : "Mode read-only: jangan jalankan shell/write/delete; sarankan `--allow-write` jika perlu.",
+    "Kamu dapat memanggil tool MCP berkali-kali secara berurutan (multi-step) sampai tugas benar-benar selesai; jangan berhenti di tengah jalan jika masih ada informasi atau aksi lanjutan yang dibutuhkan.",
     "Jangan mengarang data; laporkan apa adanya dari hasil tool.",
   ].join("\n");
 
@@ -753,6 +943,7 @@ export async function runAiMcpAgent(
       audioInput: options.audioInput,
       maxSteps,
       erzyshSession,
+      onProgress,
     });
   }
 
@@ -777,10 +968,23 @@ export async function runAiMcpAgent(
   const contents: GeminiContent[] = [{ role: "user", parts: initialParts }];
   const toolsUsed: string[] = [];
   const imageUrls: string[] = [];
+  let lastCallSig = "";
+  let repeatCallCount = 0;
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   for (let step = 0; step < maxSteps; step++) {
+    emitProgress(onProgress, {
+      phase: "thinking",
+      step: step + 1,
+      maxSteps,
+      detail:
+        step === 0
+          ? "Menganalisis permintaan..."
+          : "Menganalisis hasil tool & menyusun langkah berikutnya...",
+      toolsUsedCount: toolsUsed.length,
+    });
+
     const body: Record<string, unknown> = {
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents,
@@ -798,7 +1002,7 @@ export async function runAiMcpAgent(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(35_000),
+      signal: AbortSignal.timeout(45_000),
     });
 
     const data = (await res.json()) as GeminiGenerateResponse;
@@ -816,12 +1020,19 @@ export async function runAiMcpAgent(
         .map((p) => p.text || "")
         .join("")
         .trim();
+      emitProgress(onProgress, {
+        phase: "done",
+        step: step + 1,
+        maxSteps,
+        toolsUsedCount: toolsUsed.length,
+      });
       return {
         text: finalText || "Tidak ada respons teks dari AI.",
         toolsUsed,
         imageUrls,
         model,
         mode: "rest",
+        stepsTaken: step + 1,
       };
     }
 
@@ -832,6 +1043,29 @@ export async function runAiMcpAgent(
       const fc = part.functionCall!;
       const toolName = fc.name;
       const toolArgs = fc.args || {};
+      const argsPreview = summarizeToolArgs(toolArgs);
+
+      const sig = getToolCallSignature(toolName, toolArgs);
+      if (sig === lastCallSig) {
+        repeatCallCount++;
+      } else {
+        lastCallSig = sig;
+        repeatCallCount = 1;
+      }
+
+      if (repeatCallCount >= 3) {
+        responseParts.push({
+          functionResponse: {
+            name: toolName,
+            response: {
+              ok: false,
+              error:
+                "Deteksi pengulangan tool yang sama 3x berturut-turut. Gunakan data yang sudah ada atau selesaikan dengan ringkasan.",
+            },
+          },
+        });
+        continue;
+      }
 
       if (!allowWrite && DANGEROUS_MCP_TOOLS.has(toolName)) {
         responseParts.push({
@@ -858,6 +1092,15 @@ export async function runAiMcpAgent(
         continue;
       }
 
+      emitProgress(onProgress, {
+        phase: "tool_start",
+        step: step + 1,
+        maxSteps,
+        toolName,
+        toolArgsPreview: argsPreview,
+        toolsUsedCount: toolsUsed.length,
+      });
+
       generateLog(
         { type: "info", system: "AiAgent" },
         `Calling MCP tool: ${toolName}`,
@@ -868,6 +1111,16 @@ export async function runAiMcpAgent(
       for (const u of toolResult.imageUrls) {
         if (!imageUrls.includes(u)) imageUrls.push(u);
       }
+
+      emitProgress(onProgress, {
+        phase: "tool_done",
+        step: step + 1,
+        maxSteps,
+        toolName,
+        toolArgsPreview: argsPreview,
+        toolOk: toolResult.ok,
+        toolsUsedCount: toolsUsed.length,
+      });
 
       responseParts.push({
         functionResponse: {
@@ -883,11 +1136,61 @@ export async function runAiMcpAgent(
     contents.push({ role: "function", parts: responseParts });
   }
 
+  // Batas langkah tercapai: lakukan 1 panggilan akhir tanpa tool agar user tetap dapat ringkasan hasil
+  emitProgress(onProgress, {
+    phase: "thinking",
+    step: maxSteps,
+    maxSteps,
+    detail: "Batas langkah tercapai, merangkum hasil akhir...",
+    toolsUsedCount: toolsUsed.length,
+  });
+  try {
+    contents.push({
+      role: "user",
+      parts: [
+        {
+          text: "Batas langkah tool calling tercapai. Segera berikan ringkasan lengkap dari semua data yang sudah berhasil kamu kumpulkan dan sebutkan jika ada langkah yang masih tersisa.",
+        },
+      ],
+    });
+    const finalRes = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        contents,
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 1536,
+        },
+      }),
+      signal: AbortSignal.timeout(35_000),
+    });
+    const finalData = (await finalRes.json()) as GeminiGenerateResponse;
+    const summaryText = (finalData.candidates?.[0]?.content?.parts || [])
+      .map((p) => p.text || "")
+      .join("")
+      .trim();
+    if (summaryText) {
+      return {
+        text: `${summaryText}\n\n_⚠️ Mencapai batas ${maxSteps} langkah (gunakan \`--max-steps=25\` jika perlu lebih panjang)._`,
+        toolsUsed,
+        imageUrls,
+        model,
+        mode: "rest",
+        stepsTaken: maxSteps,
+      };
+    }
+  } catch {
+    // Fallback to default message below
+  }
+
   return {
-    text: "Batas langkah tool calling tercapai sebelum AI selesai menyusun jawaban akhir.",
+    text: `Batas ${maxSteps} langkah tool calling tercapai sebelum AI selesai menyusun jawaban akhir. Coba tambahkan \`--max-steps=25\`.`,
     toolsUsed,
     imageUrls,
     model,
     mode: "rest",
+    stepsTaken: maxSteps,
   };
 }

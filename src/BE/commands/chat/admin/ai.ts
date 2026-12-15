@@ -6,10 +6,57 @@ import {
 import type { MessageCommands } from "../../../../lib/types";
 import {
   type AiAudioInput,
+  type AiProgressEvent,
   DEFAULT_VOICE,
   PRESET_VOICES,
   runAiMcpAgent,
 } from "../../../services/ai-agent";
+
+const HEARTBEAT_INTERVAL_MS = 6_000;
+const MIN_EVENT_UPDATE_GAP_MS = 3_500;
+const MAX_EDITS_PER_MESSAGE = 12;
+
+function describeToolIndonesian(toolName: string): string {
+  const map: Record<string, string> = {
+    list_devices: "Mengecek perangkat online",
+    system_info: "Mengambil info hardware perangkat",
+    list_dir: "Membuka daftar isi folder",
+    search_files: "Mencari file di perangkat",
+    grep_search: "Mencari teks di dalam file",
+    read_file: "Membaca isi file",
+    write_file: "Menulis file ke perangkat",
+    edit_file: "Mengedit file di perangkat",
+    run_command: "Menjalankan perintah shell",
+    capture_screen: "Mengambil screenshot layar",
+    compress_and_share: "Mengompres & mengunggah file",
+    send_device_notification: "Mengirim notifikasi ke perangkat",
+    erzysh_academic_overview: "Mengambil ringkasan akademik Erzysh",
+    erzysh_academic_data: "Membaca data akademik Erzysh",
+    erzysh_list_tugas: "Mengambil daftar tugas Erzysh",
+    erzysh_create_tugas: "Membuat tugas baru di Erzysh",
+    erzysh_update_tugas: "Memperbarui tugas Erzysh",
+    erzysh_list_custom_schedules: "Mengecek jadwal tambahan",
+    erzysh_create_custom_schedule: "Membuat jadwal tambahan",
+    erzysh_update_custom_schedule: "Memperbarui jadwal tambahan",
+    erzysh_list_notes: "Membuka catatan Smart Notebook",
+    erzysh_create_note: "Membuat catatan baru",
+    erzysh_update_note: "Memperbarui catatan",
+    erzysh_utilities: "Menjalankan utilitas Erzysh",
+    erzysh_wabot_status: "Mengecek status cluster Wabot",
+    word_get_context: "Membaca dokumen Word aktif",
+    word_insert_text: "Menulis ke dokumen Word",
+    word_run_macro: "Menjalankan macro Word",
+  };
+  return map[toolName] || `Menjalankan \`${toolName}\``;
+}
+
+function formatElapsed(ms: number): string {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  if (sec < 60) return `${sec} dtk`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m} mnt ${s} dtk`;
+}
 import { ErzyshAuth } from "../../../services/erzysh-auth";
 import {
   type McpProfile,
@@ -70,7 +117,7 @@ export default {
   category: ["chat", "group"],
   isAdminCommand: true,
   usage:
-    "ai [--live] [--audio|--vn] [--voice=<Nama>] [--model=<id>] [--profile=<nama>] [--allow-write] <perintah | voices>",
+    "ai [--live] [--audio|--vn] [--voice=<Nama>] [--model=<id>] [--profile=<nama>] [--max-steps=<N>] [--allow-write] <perintah | voices>",
 
   async execute(message, args, chat) {
     const rawText = (
@@ -112,6 +159,7 @@ export default {
     let audioOutput = invoked === "say" || invoked === "speak";
     let voiceName: string | undefined;
     let modelOverride: string | undefined;
+    let maxStepsOverride: number | undefined;
     const promptParts: string[] = [];
 
     for (const arg of args) {
@@ -130,6 +178,11 @@ export default {
         modelOverride = arg.slice("--model=".length).trim() || undefined;
       } else if (arg.startsWith("--profile=")) {
         profile = normalizeMcpProfile(arg.slice("--profile=".length));
+      } else if (arg.startsWith("--max-steps=") || arg.startsWith("--steps=")) {
+        const rawNum = Number(arg.split("=")[1]);
+        if (Number.isFinite(rawNum) && rawNum >= 1) {
+          maxStepsOverride = Math.min(25, Math.floor(rawNum));
+        }
       } else {
         promptParts.push(arg);
       }
@@ -154,6 +207,7 @@ export default {
             "• `.ai --live cek device apa saja yang online` _(unlimited RPM)_",
             "• `.ai --audio jelaskan tugas minggu ini` _(balas jadi Voice Note)_",
             "• `.ai --voice=Puck ucapkan selamat pagi!` _(pilih suara)_",
+            "• `.ai --max-steps=20 cari & rangkum file laporan di PC` _(multi-step MCP)_",
             "• `.say Halo, ini suara dari Gemini 4 Live!`",
             "• Reply VN dengan `.ai` atau `.ai --audio` untuk input suara!",
             "• `.ai voices` untuk lihat daftar suara yang tersedia.",
@@ -167,17 +221,147 @@ export default {
 
     const erzyshSession = await ErzyshAuth.getSessionForMessage(message);
 
+    // Live progress reporter: edit 1 pesan status setiap ~6 detik (fallback ke pesan baru jika edit gagal / >12x edit)
+    const startedAt = Date.now();
+    let currentStep = 0;
+    let maxStepsDisplay = maxStepsOverride ?? 15;
+    let currentStatusLine = "Menyiapkan permintaan...";
+    const completedLog: string[] = [];
+    let statusMsg: WAMessage | undefined;
+    let editCount = 0;
+    let lastPushAt = 0;
+    let lastRenderedText = "";
+    let finished = false;
+    let activePush: Promise<void> = Promise.resolve();
+
+    const buildStatusText = (): string => {
+      const elapsed = formatElapsed(Date.now() - startedAt);
+      const stepLabel =
+        currentStep > 0 ? ` • langkah ${currentStep}/${maxStepsDisplay}` : "";
+      const lines = [
+        `🤖 *AI Agent sedang bekerja...* _(${elapsed}${stepLabel})_`,
+        `🔄 ${currentStatusLine}`,
+      ];
+      if (completedLog.length > 0) {
+        lines.push("", "*Riwayat langkah:*");
+        for (const item of completedLog.slice(-4)) {
+          lines.push(item);
+        }
+      }
+      return lines.join("\n");
+    };
+
+    const pushStatusUpdate = async (isHeartbeat: boolean): Promise<void> => {
+      if (finished) return;
+      const now = Date.now();
+      if (!isHeartbeat && now - lastPushAt < MIN_EVENT_UPDATE_GAP_MS) return;
+
+      const text = buildStatusText();
+      if (text === lastRenderedText) return;
+
+      lastPushAt = now;
+      lastRenderedText = text;
+
+      try {
+        if (statusMsg?.key && editCount < MAX_EDITS_PER_MESSAGE) {
+          await Messages.send(chat.id, { text, edit: statusMsg.key });
+          editCount++;
+        } else {
+          statusMsg = await Messages.send(chat.id, { text }, true, {
+            quoted: message,
+          });
+          editCount = 0;
+        }
+      } catch {
+        // Fallback ke pesan baru jika edit ditolak WhatsApp
+        try {
+          statusMsg = await Messages.send(chat.id, { text }, true, {
+            quoted: message,
+          });
+          editCount = 0;
+        } catch {
+          // Abaikan error sementara agar tidak menghentikan agent
+        }
+      }
+    };
+
+    const enqueueStatusUpdate = (isHeartbeat: boolean) => {
+      activePush = activePush
+        .then(() => pushStatusUpdate(isHeartbeat))
+        .catch(() => {});
+    };
+
+    try {
+      statusMsg = await Messages.send(
+        chat.id,
+        { text: buildStatusText() },
+        true,
+        { quoted: message },
+      );
+      lastPushAt = Date.now();
+      lastRenderedText = buildStatusText();
+    } catch {
+      // Tetap lanjut jalankan AI meski pesan status awal gagal dikirim
+    }
+
+    const heartbeat = setInterval(() => {
+      enqueueStatusUpdate(true);
+    }, HEARTBEAT_INTERVAL_MS);
+
+    const handleProgress = (ev: AiProgressEvent) => {
+      currentStep = ev.step;
+      maxStepsDisplay = ev.maxSteps;
+      if (ev.phase === "tool_start" && ev.toolName) {
+        const label = describeToolIndonesian(ev.toolName);
+        const argSuffix = ev.toolArgsPreview
+          ? ` (\`${ev.toolArgsPreview}\`)`
+          : "";
+        currentStatusLine = `${label}${argSuffix}...`;
+        enqueueStatusUpdate(false);
+      } else if (ev.phase === "tool_done" && ev.toolName) {
+        const icon = ev.toolOk === false ? "⚠️" : "✅";
+        const label = describeToolIndonesian(ev.toolName);
+        completedLog.push(`${icon} ${label} (\`${ev.toolName}\`)`);
+        currentStatusLine = "Menganalisis hasil tool...";
+        enqueueStatusUpdate(false);
+      } else if (ev.detail) {
+        currentStatusLine = ev.detail;
+        enqueueStatusUpdate(false);
+      }
+    };
+
+    const deliverFinalText = async (finalText: string) => {
+      const clipped = truncateForWhatsApp(finalText);
+      if (statusMsg?.key) {
+        try {
+          await Messages.send(chat.id, { text: clipped, edit: statusMsg.key });
+          return;
+        } catch {
+          // Fallback kirim pesan baru jika edit gagal
+        }
+      }
+      await Messages.send(chat.id, { text: clipped }, true, {
+        quoted: message,
+      });
+    };
+
     try {
       const result = await runAiMcpAgent(prompt, {
         profile,
         allowWrite,
+        maxSteps: maxStepsOverride,
         useLive,
         audioOutput,
         voiceName,
         model: modelOverride,
         audioInput,
         erzyshSession,
+        onProgress: handleProgress,
       });
+
+      finished = true;
+      clearInterval(heartbeat);
+      await activePush;
 
       if (result.audioBuffer) {
         await Messages.send(
@@ -196,22 +380,22 @@ export default {
         result.mode === "live"
           ? `Live API • ${result.model}${result.voiceName ? ` (${result.voiceName})` : ""}`
           : result.model;
+      const stepsTag =
+        result.stepsTaken && result.stepsTaken > 1
+          ? `${result.stepsTaken} langkah • `
+          : "";
+      const elapsedTag = `${formatElapsed(Date.now() - startedAt)}`;
       const toolsTag =
         result.toolsUsed.length > 0
           ? `🔧 ${[...new Set(result.toolsUsed)].map((t) => `\`${t}\``).join(", ")} | `
           : "";
 
-      // Send text reply (or transcript + metadata when audio was sent)
+      // Edit pesan status menjadi jawaban akhir (atau transkrip saat ada Voice Note)
       const bodyText = result.audioBuffer
-        ? `🎙️ *Transkrip:*\n${result.text}\n\n_${toolsTag}${modeTag}_`
-        : `${result.text}\n\n_${toolsTag}${modeTag}_`;
+        ? `🎙️ *Transkrip:*\n${result.text}\n\n_${toolsTag}${stepsTag}${elapsedTag} • ${modeTag}_`
+        : `${result.text}\n\n_${toolsTag}${stepsTag}${elapsedTag} • ${modeTag}_`;
 
-      await Messages.send(
-        chat.id,
-        { text: truncateForWhatsApp(bodyText) },
-        true,
-        { quoted: message },
-      );
+      await deliverFinalText(bodyText);
 
       for (const imgUrl of result.imageUrls.slice(0, 2)) {
         try {
@@ -232,13 +416,12 @@ export default {
         }
       }
     } catch (err) {
-      await Messages.send(
-        chat.id,
-        {
-          text: `❌ *AI Agent Error:*\n${err instanceof Error ? err.message : String(err)}`,
-        },
-        true,
-        { quoted: message },
+      finished = true;
+      clearInterval(heartbeat);
+      await activePush;
+
+      await deliverFinalText(
+        `❌ *AI Agent Error:*\n${err instanceof Error ? err.message : String(err)}`,
       );
     }
   },

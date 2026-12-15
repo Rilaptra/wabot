@@ -1,7 +1,5 @@
-### wabot v2.10.0
+### wabot v2.11.0
 
-- **New:** Added new module/feature file: src/BE/commands/chat/user/info.ts
-- **New:** Added new module/feature file: src/BE/commands/chat/user/login.ts
-- **New:** Added new module/feature file: src/BE/commands/chat/user/logout.ts
+- **New:** Added new public export `AiProgressEvent` in src/BE/services/ai-agent.ts
 
 See `CHANGELOG.md` for full details.
