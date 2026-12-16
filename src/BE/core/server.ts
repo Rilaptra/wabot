@@ -1,4 +1,5 @@
 import type { ServerWebSocket } from "bun";
+import crypto from "node:crypto";
 import path from "node:path";
 import chalk from "chalk";
 import pkg from "../../../package.json";
@@ -28,6 +29,29 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Referrer-Policy": "no-referrer",
   "X-XSS-Protection": "0",
 };
+
+function safeSecretEqual(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function isAllowedWsOrigin(originHeader: string | null): boolean {
+  if (!originHeader) return true; // Non-browser clients (Ghost Agent, CLI) omit Origin
+  try {
+    const parsed = new URL(originHeader);
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "[::1]"
+    );
+  } catch {
+    return false;
+  }
+}
 
 function json(data: unknown, status = 200): Response {
   return Response.json(data, {
@@ -161,6 +185,9 @@ export class Server {
         const apiSecret = process.env.WABOT_API_SECRET?.trim();
 
         if (pathname === "/ws") {
+          if (!isAllowedWsOrigin(req.headers.get("origin"))) {
+            return new Response("Forbidden origin", { status: 403 });
+          }
           if (apiSecret) {
             const authHeader = req.headers.get("authorization") || "";
             const altHeader = req.headers.get("x-wabot-secret") || "";
@@ -168,7 +195,7 @@ export class Server {
             const provided = authHeader.startsWith("Bearer ")
               ? authHeader.slice(7).trim()
               : (altHeader || queryToken).trim();
-            if (provided !== apiSecret) {
+            if (!safeSecretEqual(provided, apiSecret)) {
               return new Response("Unauthorized", { status: 401 });
             }
           }
@@ -205,14 +232,17 @@ export class Server {
           });
         }
 
-        // Optional Bearer auth when WABOT_API_SECRET is configured
-        if (apiSecret && pathname.startsWith("/api/")) {
+        // Optional Bearer auth when WABOT_API_SECRET is configured (covers /api/* and /status)
+        if (
+          apiSecret &&
+          (pathname.startsWith("/api/") || pathname === "/status")
+        ) {
           const authHeader = req.headers.get("authorization") || "";
           const altHeader = req.headers.get("x-wabot-secret") || "";
           const provided = authHeader.startsWith("Bearer ")
             ? authHeader.slice(7).trim()
             : altHeader.trim();
-          if (provided !== apiSecret) {
+          if (!safeSecretEqual(provided, apiSecret)) {
             return json({ success: false, message: "Unauthorized" }, 401);
           }
         }

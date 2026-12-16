@@ -4,6 +4,8 @@ import { Messages } from "../../../services/message-store";
 const VALID_METHODS = ["get", "post", "put", "patch", "delete"] as const;
 type ValidMethod = (typeof VALID_METHODS)[number];
 
+const MAX_REDIRECT_HOPS = 5;
+
 function isBlockedUrl(rawUrl: string): string | null {
   let parsed: URL;
   try {
@@ -21,6 +23,10 @@ function isBlockedUrl(rawUrl: string): string | null {
     host === "localhost" ||
     host === "::1" ||
     host === "0.0.0.0" ||
+    host.startsWith("::ffff:") ||
+    host.startsWith("fc") ||
+    host.startsWith("fd") ||
+    host.startsWith("fe80:") ||
     host.endsWith(".local") ||
     host.endsWith(".internal") ||
     /^127\./.test(host) ||
@@ -33,6 +39,39 @@ function isBlockedUrl(rawUrl: string): string | null {
   }
 
   return null;
+}
+
+async function fetchSafe(
+  initialUrl: string,
+  method: ValidMethod,
+  body?: string,
+): Promise<Response> {
+  let currentUrl = initialUrl;
+
+  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+    const blocked = isBlockedUrl(currentUrl);
+    if (blocked) {
+      throw new Error(blocked);
+    }
+
+    const res = await fetch(currentUrl, {
+      method: hop === 0 ? method.toUpperCase() : "GET",
+      ...(hop === 0 && body && method !== "get" ? { body } : {}),
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      if (!location) return res;
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+
+    return res;
+  }
+
+  throw new Error("Terlalu banyak redirect.");
 }
 
 export default {
@@ -63,11 +102,7 @@ export default {
     }
 
     try {
-      const response = await fetch(url, {
-        method: method.toUpperCase(),
-        ...(body && method !== "get" ? { body } : {}),
-        signal: AbortSignal.timeout(10_000),
-      });
+      const response = await fetchSafe(url, method, body);
 
       const contentType = response.headers.get("content-type") || "";
       const rawText = await response.text();
