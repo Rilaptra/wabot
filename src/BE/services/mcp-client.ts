@@ -192,17 +192,44 @@ export async function listMcpTools(
   return tools;
 }
 
+function normalizeDirectImageUrl(rawUrl: string): string {
+  const cleaned = rawUrl.replace(/[.,;]+$/, "");
+  const pdMatch = cleaned.match(
+    /^https?:\/\/pixeldrain\.com\/u\/([a-zA-Z0-9]+)/i,
+  );
+  if (pdMatch?.[1]) {
+    return `https://pixeldrain.com/api/file/${pdMatch[1]}?download`;
+  }
+  return cleaned;
+}
+
 function extractImageUrlsFromText(text: string): string[] {
   const urls = new Set<string>();
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      for (const key of ["direct_url", "preview_url", "url"]) {
+        const val = parsed[key];
+        if (typeof val === "string" && /^https?:\/\//i.test(val)) {
+          urls.add(normalizeDirectImageUrl(val));
+        }
+      }
+    }
+  } catch {
+    // Not JSON; fall through to regex scan
+  }
+
   const matches = text.match(/https?:\/\/[^\s"'<>)\]]+/gi) || [];
   for (const url of matches) {
     if (
       /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url) ||
       url.includes("/api/ghost/screen") ||
+      url.includes("pixeldrain.com/api/file/") ||
+      url.includes("cdn.discordapp.com/attachments/") ||
       url.includes("preview") ||
       url.includes("screenshot")
     ) {
-      urls.add(url.replace(/[.,;]+$/, ""));
+      urls.add(normalizeDirectImageUrl(url));
     }
   }
   return Array.from(urls);

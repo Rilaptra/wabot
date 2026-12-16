@@ -51,6 +51,8 @@ export default {
     "dev",
     "pc",
     "screen",
+    "ss",
+    "screenshot",
     "run",
     "notify",
     "ls",
@@ -89,7 +91,11 @@ export default {
     if (invoked === "devices" || invoked === "dev") {
       sub = "list";
       rest = args;
-    } else if (invoked === "screen") {
+    } else if (
+      invoked === "screen" ||
+      invoked === "ss" ||
+      invoked === "screenshot"
+    ) {
       sub = "screen";
       rest = args;
     } else if (invoked === "run") {

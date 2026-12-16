@@ -194,6 +194,34 @@ export default {
         ? `✅ *MCP \`${toolName}\`*`
         : `❌ *MCP \`${toolName}\` Error*`;
 
+      if (result.ok && result.imageUrls.length > 0) {
+        try {
+          const imgRes = await fetch(result.imageUrls[0]!, {
+            signal: AbortSignal.timeout(15_000),
+          });
+          if (imgRes.ok) {
+            const buf = Buffer.from(await imgRes.arrayBuffer());
+            if (buf.length > 0) {
+              await Messages.send(
+                chat.id,
+                {
+                  image: buf,
+                  caption: truncateForWhatsApp(
+                    `${header}\n\n${result.text}`,
+                    900,
+                  ),
+                },
+                true,
+                { quoted: message },
+              );
+              return;
+            }
+          }
+        } catch {
+          // Fall back to text response if image download fails
+        }
+      }
+
       await Messages.send(
         chat.id,
         { text: truncateForWhatsApp(`${header}\n\n${result.text}`) },
