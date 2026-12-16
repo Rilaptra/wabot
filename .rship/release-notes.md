@@ -1,3 +1,2 @@
 ### Highlights
-- Added `ss` and `screenshot` aliases for quick screen capture.
-- Enhanced MCP client to automatically detect, download, and render image attachments from tool execution results.
+- **Bug Fix**: Enhanced robustness of `.notify` chat admin command parsing for various notification format combinations.

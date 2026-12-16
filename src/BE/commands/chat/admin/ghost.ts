@@ -284,22 +284,28 @@ export default {
     }
 
     if (sub === "notify") {
-      const parts = rest
-        .join(" ")
-        .split("|")
-        .map((s) => s.trim());
-      if (parts.length < 2) {
+      const rawInput = rest.join(" ").trim();
+      if (!rawInput) {
         await Messages.send(chat.id, {
-          text: "Gunakan: `.notify <device> | <judul> | <pesan>` atau `.notify <judul> | <pesan>`",
+          text: "Gunakan: `.notify <pesan>`, `.notify <judul> | <pesan>`, atau `.notify <device> | <judul> | <pesan>`",
         });
         return;
       }
 
-      const [a, b, c] = parts;
+      const parts = rawInput
+        .split("|")
+        .map((s) => s.trim())
+        .filter(Boolean);
       const toolArgs =
         parts.length >= 3
-          ? { device_id: a, title: b, message: c }
-          : { title: a, message: b };
+          ? {
+              device_id: parts[0],
+              title: parts[1],
+              body: parts.slice(2).join(" | "),
+            }
+          : parts.length === 2
+            ? { title: parts[0], body: parts[1] }
+            : { title: "Wabot Notification", body: parts[0] };
 
       const res = await callMcpTool(
         "send_device_notification",
