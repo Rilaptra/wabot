@@ -35,6 +35,7 @@ export class Messages {
 
   private static sendQueue: SendTask[] = [];
   private static isQueueProcessing = false;
+  private static lastSentAt = 0;
 
   private constructor() {}
 
@@ -206,9 +207,13 @@ export class Messages {
     while (this.sendQueue.length > 0) {
       const task = this.sendQueue.shift()!;
       try {
-        if (this.sendQueue.length >= 25) {
-          const randomDelay = Math.floor(Math.random() * 201) + 100;
-          await Bun.sleep(randomDelay);
+        const minGapMs =
+          this.sendQueue.length >= 5
+            ? 1200 + Math.floor(Math.random() * 800)
+            : 850 + Math.floor(Math.random() * 600);
+        const elapsed = Date.now() - this.lastSentAt;
+        if (this.lastSentAt > 0 && elapsed < minGapMs) {
+          await Bun.sleep(minGapMs - elapsed);
         }
 
         const sentMsg = await sock.sendMessage(
@@ -224,6 +229,8 @@ export class Messages {
           error,
         );
         task.reject(error);
+      } finally {
+        this.lastSentAt = Date.now();
       }
     }
 

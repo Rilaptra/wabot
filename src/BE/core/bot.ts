@@ -37,6 +37,7 @@ export async function connectToWhatsApp(): Promise<BaileysSocket> {
     logger,
     browser: ["Ubuntu", "Chrome", "128.0.0"],
     generateHighQualityLinkPreview: true,
+    markOnlineOnConnect: false,
   }) as BaileysSocket;
 
   await Messages.bind(50_000);

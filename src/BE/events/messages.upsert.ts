@@ -13,6 +13,11 @@ import type { Chat } from "../../lib/types";
 import { sock } from "../core/bot";
 import { recordCommandUsage } from "../services/database";
 import { ErzyshAuth } from "../services/erzysh-auth";
+import { Messages } from "../services/message-store";
+
+const MAX_MESSAGE_AGE_SEC = 120;
+const USER_COOLDOWN_MS = 3_000;
+const userCooldowns = new Map<string, number>();
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -136,6 +141,17 @@ async function handleSingleMessage(
 
   if (chat.isStatus) return;
 
+  const rawTs =
+    typeof m.messageTimestamp === "number"
+      ? m.messageTimestamp
+      : Number(m.messageTimestamp ?? 0);
+  if (rawTs > 0) {
+    const tsSec = rawTs > 1e12 ? Math.floor(rawTs / 1000) : rawTs;
+    if (Math.floor(Date.now() / 1000) - tsSec > MAX_MESSAGE_AGE_SEC) {
+      return;
+    }
+  }
+
   const content = extractMessageContent(m.message);
   if (!content) return;
 
@@ -161,16 +177,13 @@ async function handleSingleMessage(
   const command = sock.commands.get(commandName);
   if (!command) return;
 
-  await sock.presenceSubscribe(chat.id).catch(() => {});
-  await sock.sendPresenceUpdate("composing", chat.id).catch(() => {});
-
   // 1. Validasi Kategori (Group/Chat)
   if (
     command.category?.length === 1 &&
     command.category?.[0] === "group" &&
     !chat.isGroup
   ) {
-    await sock.sendMessage(chat.id, {
+    await Messages.send(chat.id, {
       text: "> _*Command ini hanya bisa digunakan di dalam grup.*_",
     });
     return;
@@ -180,7 +193,7 @@ async function handleSingleMessage(
     command.category?.[0] === "chat" &&
     !chat.isUser
   ) {
-    await sock.sendMessage(chat.id, {
+    await Messages.send(chat.id, {
       text: "> _*Command ini hanya bisa digunakan di personal chat.*_",
     });
     return;
@@ -193,17 +206,35 @@ async function handleSingleMessage(
     rawPrimary,
   } = await resolveSenderIds(m);
 
-  if (command.isAdminCommand) {
-    const isAdmin = await checkIsAdmin(m, senderCandidates, rawPrimary, admins);
-    if (!isAdmin) {
-      await sock.sendMessage(chat.id, {
-        text: "> _*Hanya admin bot yang bisa menggunakan command ini.*_",
-      });
-      return;
-    }
+  const isAdmin = await checkIsAdmin(m, senderCandidates, rawPrimary, admins);
+
+  if (command.isAdminCommand && !isAdmin) {
+    await Messages.send(chat.id, {
+      text: "> _*Hanya admin bot yang bisa menggunakan command ini.*_",
+    });
+    return;
   }
 
-  // 3. Eksekusi Command
+  // 3. Cooldown per-user/chat untuk non-admin
+  if (!isAdmin) {
+    const now = Date.now();
+    const cooldownKey = `${chat.id}:${senderId}`;
+    const lastUsedAt = userCooldowns.get(cooldownKey) ?? 0;
+    if (now - lastUsedAt < USER_COOLDOWN_MS) {
+      return;
+    }
+    if (userCooldowns.size > 500) {
+      for (const [k, ts] of userCooldowns) {
+        if (now - ts >= USER_COOLDOWN_MS) {
+          userCooldowns.delete(k);
+        }
+      }
+    }
+    userCooldowns.set(cooldownKey, now);
+  }
+
+  // 4. Eksekusi Command
+  await sock.sendPresenceUpdate("composing", chat.id).catch(() => {});
   try {
     await command.execute(m, args, chat, messages);
     recordCommandUsage(command.name);
@@ -215,7 +246,6 @@ async function handleSingleMessage(
       },
       `[${command.name}] executed by ${senderId} in ${chat.id}`,
     );
-    await sock.sendPresenceUpdate("paused", chat.id).catch(() => {});
   } catch (error) {
     generateLog(
       {
@@ -226,15 +256,20 @@ async function handleSingleMessage(
       `Error executing command [${command.name}]:`,
       error,
     );
-    await sock.sendMessage(chat.id, {
+    await Messages.send(chat.id, {
       text: "> _*Oops, terjadi error saat menjalankan command...*_",
-    });
+    }).catch(() => {});
+  } finally {
+    await sock.sendPresenceUpdate("paused", chat.id).catch(() => {});
   }
 }
 
 export default async function messageUpsert({
   messages,
+  type,
 }: BaileysEventMap["messages.upsert"]) {
+  if (type !== "notify") return;
+
   for (const m of messages) {
     if (!m) continue;
     await handleSingleMessage(m, messages);

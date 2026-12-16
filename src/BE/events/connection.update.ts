@@ -14,6 +14,15 @@ import {
 import { Messages } from "../services/message-store";
 import { generateLog } from "../utils/logger";
 
+const MAX_RECONNECT_ATTEMPTS = 10;
+const MAX_CONSECUTIVE_405 = 3;
+const BASE_BACKOFF_MS = 3_000;
+const MAX_BACKOFF_MS = 120_000;
+
+let reconnectAttempts = 0;
+let consecutive405 = 0;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
 export default async function connectionUpdate({
   connection,
   lastDisconnect,
@@ -71,7 +80,8 @@ export default async function connectionUpdate({
     const reason = (lastDisconnect?.error as Boom)?.output?.statusCode;
     const isReplaced = reason === DisconnectReason.connectionReplaced;
     const isLoggedOut = reason === DisconnectReason.loggedOut;
-    const shouldReconnect = !isLoggedOut && !isReplaced;
+    const isForbidden = reason === DisconnectReason.forbidden;
+    const shouldReconnect = !isLoggedOut && !isReplaced && !isForbidden;
 
     generateLog(
       { type: "warn", eventName: "connection.update" },
@@ -95,23 +105,73 @@ export default async function connectionUpdate({
       return;
     }
 
+    if (isForbidden) {
+      generateLog(
+        { type: "error", eventName: "connection.update" },
+        "Connection rejected with 403 Forbidden (potential account restriction/ban). Stopping auto-reconnect.",
+      );
+      Server.updateBotState({ connection: "close" });
+      return;
+    }
+
     if (reason === 405) {
+      consecutive405++;
+      if (consecutive405 >= MAX_CONSECUTIVE_405) {
+        generateLog(
+          { type: "error", eventName: "connection.update" },
+          `Connection failure 405 occurred ${consecutive405}x consecutively. Clearing SQLite auth state and stopping auto-reconnect (manual re-login/QR required).`,
+        );
+        clearActiveAuthState();
+        Server.updateBotState({
+          connection: "close",
+          qr: undefined,
+          qrDataUrl: undefined,
+          pairingCode: undefined,
+          user: undefined,
+        });
+        return;
+      }
       generateLog(
         { type: "warn", eventName: "connection.update" },
-        "Connection failure 405: clearing SQLite auth state...",
+        `Connection failure 405 (${consecutive405}/${MAX_CONSECUTIVE_405}); backing off before retry...`,
       );
-      clearActiveAuthState();
+    } else {
+      consecutive405 = 0;
     }
 
     if (shouldReconnect) {
-      await Bun.sleep(2000);
-      connectToWhatsApp().catch((err) =>
+      if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
         generateLog(
           { type: "error", eventName: "connection.update" },
-          "Reconnect failed:",
-          err,
-        ),
+          `Reached max reconnect attempts (${MAX_RECONNECT_ATTEMPTS}). Stopping auto-reconnect to protect account.`,
+        );
+        Server.updateBotState({ connection: "close" });
+        return;
+      }
+
+      const delayMs =
+        Math.min(BASE_BACKOFF_MS * 2 ** reconnectAttempts, MAX_BACKOFF_MS) +
+        Math.floor(Math.random() * 1500);
+      reconnectAttempts++;
+
+      generateLog(
+        { type: "info", eventName: "connection.update" },
+        `Scheduling reconnect attempt ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS} in ${Math.round(delayMs / 1000)}s...`,
       );
+
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+      }
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connectToWhatsApp().catch((err) =>
+          generateLog(
+            { type: "error", eventName: "connection.update" },
+            "Reconnect failed:",
+            err,
+          ),
+        );
+      }, delayMs);
     } else {
       generateLog(
         { type: "error", eventName: "connection.update" },
@@ -130,6 +190,12 @@ export default async function connectionUpdate({
   }
 
   if (connection === "open") {
+    reconnectAttempts = 0;
+    consecutive405 = 0;
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
     sock.ready = true;
     Server.updateBotState({
       connection: "open",

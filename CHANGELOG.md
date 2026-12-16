@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.0] - 2026-12-16
+
+### ✨ Added
+
+- Added anti-spam protection safeguards and concurrent execution locks in `spam` command.
+- Added chat-level cooldown checks to `snipe` command.
+- Added administrative permission checks and cooldown enforcement to `tagall` command.
+- Implemented robust connection retry backoff logic and 403/405 error handling in connection updates.
+- Implemented user-level rate limiting and message age validation in message upsert handling.
+- Added message dispatch spacing intervals in message store queue for improved rate control.
+
+### 🔧 Changed
+
+- Adjusted AI agent heartbeat intervals, update gaps, and edit thresholds for better performance and reduced API spam.
+- Restricted message upsert processing strictly to `notify` event types.
+- Disabled automatic online presence on connection initialization (`markOnlineOnConnect: false`).
+
 ## [2.13.0] - 2026-12-16
 
 ### ✨ Added

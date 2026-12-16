@@ -12,9 +12,9 @@ import {
   runAiMcpAgent,
 } from "../../../services/ai-agent";
 
-const HEARTBEAT_INTERVAL_MS = 6_000;
-const MIN_EVENT_UPDATE_GAP_MS = 3_500;
-const MAX_EDITS_PER_MESSAGE = 12;
+const HEARTBEAT_INTERVAL_MS = 12_000;
+const MIN_EVENT_UPDATE_GAP_MS = 6_000;
+const MAX_EDITS_PER_MESSAGE = 6;
 
 function describeToolIndonesian(toolName: string): string {
   const map: Record<string, string> = {
@@ -263,7 +263,10 @@ export default {
       lastRenderedText = text;
 
       try {
-        if (statusMsg?.key && editCount < MAX_EDITS_PER_MESSAGE) {
+        if (statusMsg?.key && editCount >= MAX_EDITS_PER_MESSAGE) {
+          return;
+        }
+        if (statusMsg?.key) {
           await Messages.send(chat.id, { text, edit: statusMsg.key });
           editCount++;
         } else {
@@ -273,15 +276,7 @@ export default {
           editCount = 0;
         }
       } catch {
-        // Fallback ke pesan baru jika edit ditolak WhatsApp
-        try {
-          statusMsg = await Messages.send(chat.id, { text }, true, {
-            quoted: message,
-          });
-          editCount = 0;
-        } catch {
-          // Abaikan error sementara agar tidak menghentikan agent
-        }
+        // Abaikan error sementara agar tidak menghentikan agent atau memicu spam pesan baru
       }
     };
 

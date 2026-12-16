@@ -1,4 +1,5 @@
 ### Highlights
-- **Security Enhancement**: Implemented constant-time secret comparison (`crypto.timingSafeEqual`) to prevent timing side-channel attacks.
-- **SSRF Hardening**: Introduced safe URL fetching with strict redirect limits and expanded private/local IP blocklists.
-- **WebSocket Origin Control**: Added strict origin checks ensuring WebSocket connections originate from trusted local interfaces.
+- **Rate Limiting & Cooldowns**: Added user and chat-level cooldowns for resource-heavy commands like `tagall` and `snipe`, plus anti-spam guards.
+- **Connection Resilience**: Implemented exponential backoff for reconnect attempts and added handling for banned (403) or 405 error states.
+- **Message Store & Queue**: Improved message dispatch timing intervals to prevent rate limiting.
+- **AI Agent Adjustments**: Optimized AI chat rendering heartbeats and edit limits.

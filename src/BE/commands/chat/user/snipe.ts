@@ -461,6 +461,9 @@ async function sendEntryList(
   });
 }
 
+const SNIPE_COOLDOWN_MS = 8_000;
+const lastSnipeByChat = new Map<string, number>();
+
 export default {
   name: "snipe",
   description:
@@ -470,6 +473,13 @@ export default {
   usage:
     "snipe [nomor | list | vo [nomor|list] | clear] (atau reply pesan sekali lihat)",
   async execute(message, args, chat) {
+    const now = Date.now();
+    const lastUsedAt = lastSnipeByChat.get(chat.id) ?? 0;
+    if (now - lastUsedAt < SNIPE_COOLDOWN_MS) {
+      return;
+    }
+    lastSnipeByChat.set(chat.id, now);
+
     const p = config.prefix[0] || ".";
     const firstArg = (args[0] || "").toLowerCase();
     const secondArg = (args[1] || "").toLowerCase();

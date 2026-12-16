@@ -1,6 +1,9 @@
 import type { MessageCommands } from "../../../../lib/types";
 import { Messages } from "../../../services/message-store";
 
+const MAX_SPAM_COUNT = 10;
+const activeSpamChats = new Set<string>();
+
 export default {
   name: "spam",
   description: "spam command (admin only).",
@@ -16,15 +19,32 @@ export default {
       return;
     }
 
-    if (count > 100) {
-      await Messages.send(chat.id, { text: "spam too much." });
+    if (count > MAX_SPAM_COUNT) {
+      await Messages.send(chat.id, {
+        text: `Maksimal ${MAX_SPAM_COUNT} pesan per perintah demi keamanan akun.`,
+      });
       return;
     }
 
-    for (let i = 0; i < count; i++) {
+    if (activeSpamChats.has(chat.id)) {
       await Messages.send(chat.id, {
-        text: msg || `Spam from \`${message.key.participant || "me"}\`!`,
+        text: "Perintah spam sebelumnya di chat ini masih berjalan.",
       });
+      return;
+    }
+
+    activeSpamChats.add(chat.id);
+    try {
+      for (let i = 0; i < count; i++) {
+        if (i > 0) {
+          await Bun.sleep(1500 + Math.floor(Math.random() * 700));
+        }
+        await Messages.send(chat.id, {
+          text: msg || `Spam from \`${message.key.participant || "me"}\`!`,
+        });
+      }
+    } finally {
+      activeSpamChats.delete(chat.id);
     }
   },
 } as MessageCommands;
