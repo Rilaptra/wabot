@@ -5,7 +5,7 @@ import { Messages } from "../../../services/message-store";
 export default {
   name: "groupinfo",
   description: "Menampilkan informasi detail grup atau chat saat ini.",
-  aliases: ["ginfo", "info"],
+  aliases: ["ginfo"],
   category: ["chat", "group"],
   usage: "groupinfo",
   async execute(message, _args, chat) {

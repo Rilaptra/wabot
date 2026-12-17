@@ -73,6 +73,15 @@ export function getDb(): Database {
 
     CREATE INDEX IF NOT EXISTS idx_erzysh_sessions_userid
       ON erzysh_sessions(user_id);
+
+    CREATE TABLE IF NOT EXISTS gemini_quota_state (
+      key_hash TEXT NOT NULL,
+      model TEXT NOT NULL,
+      cooldown_until INTEGER NOT NULL,
+      reason TEXT,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (key_hash, model)
+    );
   `);
 
   // Migrasi ringan kolom blob stiker untuk snipe_entries lama
@@ -165,4 +174,45 @@ export function closeDatabase(): void {
       );
     }
   }
+}
+
+export interface GeminiQuotaRow {
+  key_hash: string;
+  model: string;
+  cooldown_until: number;
+  reason: string | null;
+  updated_at: number;
+}
+
+export function getActiveGeminiQuotaStates(now = Date.now()): GeminiQuotaRow[] {
+  const db = getDb();
+  return db
+    .query(
+      "SELECT key_hash, model, cooldown_until, reason, updated_at FROM gemini_quota_state WHERE cooldown_until > ?1",
+    )
+    .all(now) as GeminiQuotaRow[];
+}
+
+export function upsertGeminiQuotaState(
+  keyHash: string,
+  model: string,
+  cooldownUntil: number,
+  reason: string,
+): void {
+  const db = getDb();
+  db.query(
+    `INSERT INTO gemini_quota_state (key_hash, model, cooldown_until, reason, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5)
+     ON CONFLICT(key_hash, model) DO UPDATE SET
+       cooldown_until = excluded.cooldown_until,
+       reason = excluded.reason,
+       updated_at = excluded.updated_at`,
+  ).run(keyHash, model, cooldownUntil, reason, Date.now());
+}
+
+export function deleteGeminiQuotaState(keyHash: string, model: string): void {
+  const db = getDb();
+  db.query(
+    "DELETE FROM gemini_quota_state WHERE key_hash = ?1 AND model = ?2",
+  ).run(keyHash, model);
 }

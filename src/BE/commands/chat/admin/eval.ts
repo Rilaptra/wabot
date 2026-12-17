@@ -14,7 +14,7 @@ export default {
   description: "to eval external javascript code (DANGEROUS!!!)",
   isAdminCommand: true,
   usage: `eval \`\`\`<javascript code>\`\`\` or eval <github raw url>`,
-  aliases: ["ev", "run", "execute", "exec", "js", "node", "nodejs", "bun"],
+  aliases: ["ev", "execute", "exec", "js", "node", "nodejs", "bun"],
   category: ["chat", "group"],
 
   async execute(_message, args, chat) {

@@ -13,6 +13,13 @@ import {
   type McpProfile,
 } from "./mcp-client";
 import { hasAudioStream } from "./media";
+import {
+  getGeminiKeys,
+  iterateLiveCandidates,
+  reportFailure,
+  reportSuccess,
+  runDecision,
+} from "./gemini-router";
 
 /**
  * Tool Erzysh yang membutuhkan sesi akun login (tidak boleh guest / mcp-hub).
@@ -55,6 +62,50 @@ function detectSmartProfile(
   if (wantsDevice) return "desktop";
   if (wantsAcademic) return "academic";
   return "none";
+}
+
+async function detectSmartProfileWithDecision(
+  prompt: string,
+  hasAudioInput: boolean,
+): Promise<{ profile: McpProfile | "none"; needsThinking: boolean }> {
+  if (!prompt.trim()) {
+    return {
+      profile: detectSmartProfile(prompt, hasAudioInput),
+      needsThinking: false,
+    };
+  }
+  try {
+    const res = await runDecision({
+      context: prompt,
+      questions: [
+        {
+          id: "mcp_profile",
+          type: "choice",
+          choices: ["none", "desktop", "academic", "all"],
+          prompt:
+            "Which MCP tool profile is needed? desktop=local PC/files/android/shell, academic=erzysh/kuliah/tugas/notes/vercel, all=both, none=general chat.",
+        },
+        {
+          id: "needs_thinking",
+          type: "noul",
+          prompt: "Does this require deep multi-step reasoning or coding?",
+        },
+      ],
+    });
+    const rawProf = String(res.answers.mcp_profile || "none");
+    const profile: McpProfile | "none" =
+      rawProf === "desktop" || rawProf === "academic" || rawProf === "all"
+        ? rawProf
+        : "none";
+    const needsThinking =
+      String(res.answers.needs_thinking).toLowerCase() === "yes";
+    return { profile, needsThinking };
+  } catch {
+    return {
+      profile: detectSmartProfile(prompt, hasAudioInput),
+      needsThinking: false,
+    };
+  }
 }
 
 function prepareErzyshToolArgs(
@@ -177,11 +228,12 @@ export interface AiProgressEvent {
 }
 
 export interface AiAgentOptions {
-  profile?: McpProfile;
+  profile?: McpProfile | "none";
   allowWrite?: boolean;
   maxSteps?: number;
   model?: string;
   useLive?: boolean;
+  think?: boolean;
   audioOutput?: boolean;
   voiceName?: string;
   audioInput?: AiAudioInput;
@@ -288,30 +340,30 @@ function getJakartaTimeString(): string {
  */
 async function convertAudioToPcm16k(inputBuf: Buffer): Promise<Buffer> {
   const ffmpegBin = await getFfmpegBin();
-  const proc = Bun.spawn(
-    [
-      ffmpegBin,
-      "-y",
-      "-v",
-      "error",
-      "-i",
-      "pipe:0",
-      "-f",
-      "s16le",
-      "-acodec",
-      "pcm_s16le",
-      "-ar",
-      "16000",
-      "-ac",
-      "1",
-      "pipe:1",
-    ],
-    {
-      stdin: new Uint8Array(inputBuf),
-      stdout: "pipe",
-      stderr: "pipe",
-    },
+  const args = [ffmpegBin, "-y", "-v", "error", "-i", "pipe:0"];
+  // Apply silenceremove for long audio (>15s approx) to save 65K TPM
+  if (inputBuf.length > 240_000) {
+    args.push(
+      "-af",
+      "silenceremove=start_periods=1:stop_periods=-1:stop_duration=0.5:stop_threshold=-45dB",
+    );
+  }
+  args.push(
+    "-f",
+    "s16le",
+    "-acodec",
+    "pcm_s16le",
+    "-ar",
+    "16000",
+    "-ac",
+    "1",
+    "pipe:1",
   );
+  const proc = Bun.spawn(args, {
+    stdin: new Uint8Array(inputBuf),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
 
   const [outBuf, errText, code] = await Promise.all([
     new Response(proc.stdout).arrayBuffer(),
@@ -871,6 +923,9 @@ async function runLiveApiSession(params: {
         responseModalities: ["AUDIO"],
         temperature: 0.4,
       };
+      if (model === "gemini-3.8-live-extended-thinking") {
+        generationConfig.thinkingConfig = { thinkingLevel: "LOW" };
+      }
 
       if (audioOutput) {
         generationConfig.speechConfig = {
@@ -1184,13 +1239,11 @@ export async function runAiMcpAgent(
   userPrompt: string,
   options: AiAgentOptions = {},
 ): Promise<AiAgentResult> {
-  const apiKey =
-    process.env.GEMINI_API_KEY?.trim() ||
-    process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
-    "";
+  const keys = getGeminiKeys();
+  const apiKey = keys[0]?.apiKey || "";
   if (!apiKey) {
     throw new Error(
-      "GEMINI_API_KEY belum diset. Atur lewat `.env set GEMINI_API_KEY <key>` (DM) atau halaman /wabot.",
+      "GEMINI_API_KEY / GEMINI_API_KEYS belum diset. Atur lewat `.env set GEMINI_API_KEY <key>` (DM) atau halaman /wabot.",
     );
   }
 
@@ -1199,16 +1252,6 @@ export async function runAiMcpAgent(
     options.voiceName?.trim() ||
     process.env.GEMINI_VOICE?.trim() ||
     DEFAULT_VOICE;
-
-  let model =
-    options.model?.trim() ||
-    process.env.GEMINI_MODEL?.trim() ||
-    "gemini-2.5-flash";
-
-  // Automatically route to gemini-4-live if --live or audio output is requested on a non-live model
-  if ((options.useLive || audioOutput) && !isLiveApiModel(model)) {
-    model = DEFAULT_LIVE_MODEL;
-  }
 
   const mediaInputs: AiMediaInput[] = [...(options.mediaInputs ?? [])];
   if (options.audioInput) {
@@ -1221,10 +1264,27 @@ export async function runAiMcpAgent(
   const hasAudioWithoutText =
     mediaInputs.some((m) => m.kind === "audio") && !userPrompt.trim();
 
-  const useLiveTransport = isLiveApiModel(model);
-  const smartProfile = options.profile
-    ? options.profile
-    : detectSmartProfile(userPrompt, hasAudioWithoutText);
+  const hasUnsupportedLiveDoc = mediaInputs.some(
+    (m) => m.kind === "document" || m.mimeType === "application/pdf",
+  );
+
+  const smartDecision = options.profile
+    ? { profile: options.profile, needsThinking: false }
+    : await detectSmartProfileWithDecision(userPrompt, hasAudioWithoutText);
+
+  let model =
+    options.model?.trim() ||
+    process.env.GEMINI_MODEL?.trim() ||
+    (options.think || smartDecision.needsThinking
+      ? "gemini-3.8-live-extended-thinking"
+      : DEFAULT_LIVE_MODEL);
+
+  if ((options.useLive || audioOutput) && !isLiveApiModel(model)) {
+    model = DEFAULT_LIVE_MODEL;
+  }
+
+  const useLiveTransport = isLiveApiModel(model) && !hasUnsupportedLiveDoc;
+  const smartProfile = smartDecision.profile;
   const profile: McpProfile = smartProfile === "none" ? "all" : smartProfile;
   const allowWrite = Boolean(options.allowWrite);
   const maxSteps = Math.max(
@@ -1274,21 +1334,36 @@ export async function runAiMcpAgent(
   ].join("\n");
 
   if (useLiveTransport) {
-    return await runLiveApiSession({
-      apiKey,
-      model,
-      userPrompt,
-      systemInstruction,
-      functionDeclarations,
-      profile,
-      allowWrite,
-      audioOutput,
-      voiceName,
-      mediaInputs,
-      maxSteps,
-      erzyshSession,
-      onProgress,
-    });
+    const liveCandidates = iterateLiveCandidates(model);
+    let lastLiveErr: unknown;
+    for (const cand of liveCandidates) {
+      try {
+        const res = await runLiveApiSession({
+          apiKey: cand.key.apiKey,
+          model: cand.model,
+          userPrompt,
+          systemInstruction,
+          functionDeclarations,
+          profile,
+          allowWrite,
+          audioOutput,
+          voiceName,
+          mediaInputs,
+          maxSteps,
+          erzyshSession,
+          onProgress,
+        });
+        reportSuccess(cand);
+        return res;
+      } catch (err) {
+        lastLiveErr = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        const codeMatch = msg.match(/code (\d{4})/);
+        const wsCode = codeMatch ? Number(codeMatch[1]) : 1011;
+        reportFailure(cand, { wsCode, message: msg });
+      }
+    }
+    if (lastLiveErr) throw lastLiveErr;
   }
 
   // Standard REST generateContent transport

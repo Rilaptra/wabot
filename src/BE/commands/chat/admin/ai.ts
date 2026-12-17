@@ -281,6 +281,7 @@ export default {
     let profile: McpProfile | undefined;
     let allowWrite = false;
     let useLive = false;
+    let think = false;
     let audioOutput = invoked === "say" || invoked === "speak";
     let voiceName: string | undefined;
     let modelOverride: string | undefined;
@@ -292,6 +293,8 @@ export default {
         allowWrite = true;
       } else if (arg === "--live") {
         useLive = true;
+      } else if (arg === "--think") {
+        think = true;
       } else if (arg === "--audio" || arg === "--vn" || arg === "--voice") {
         audioOutput = true;
         useLive = true;
@@ -315,7 +318,28 @@ export default {
 
     const mediaInputs = await extractMediaInputsFromMessage(message, chat.id);
 
-    const prompt = promptParts.join(" ").trim();
+    // Extract quoted text when replying to a text/caption message
+    const rootContent = extractMessageContent(message.message);
+    const rootCtx = rootContent
+      ? rootContent.extendedTextMessage?.contextInfo ||
+        rootContent.imageMessage?.contextInfo ||
+        rootContent.videoMessage?.contextInfo ||
+        rootContent.documentMessage?.contextInfo
+      : undefined;
+    const quotedContent = rootCtx?.quotedMessage
+      ? extractMessageContent(rootCtx.quotedMessage)
+      : undefined;
+    const quotedText =
+      quotedContent?.conversation ||
+      quotedContent?.extendedTextMessage?.text ||
+      quotedContent?.imageMessage?.caption ||
+      quotedContent?.videoMessage?.caption ||
+      quotedContent?.documentMessage?.caption ||
+      "";
+    const rawPrompt = promptParts.join(" ").trim();
+    const prompt = quotedText.trim()
+      ? `[Quoted message]: ${quotedText.trim()}\n\n${rawPrompt}`.trim()
+      : rawPrompt;
     if (!prompt && mediaInputs.length === 0) {
       await Messages.send(
         chat.id,
@@ -466,6 +490,7 @@ export default {
         allowWrite,
         maxSteps: maxStepsOverride,
         useLive,
+        think,
         audioOutput,
         voiceName,
         model: modelOverride,

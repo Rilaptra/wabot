@@ -22,7 +22,7 @@ export default {
   name: "cluster",
   description:
     "Kelola integrasi multi-device failover Erzysh Hub (cek status leader/epoch, flush auth, pull config, atau handoff).",
-  aliases: ["wabot", "hoster", "sync"],
+  aliases: ["hoster", "sync"],
   category: ["chat", "group"],
   isAdminCommand: true,
   usage: "cluster [status|flush|pull|handoff]",

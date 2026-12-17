@@ -13,6 +13,7 @@ import {
 } from "./bot";
 import { generateLog, getRecentLogs, onLog } from "../utils/logger";
 import { getCommandStats, getDbStats } from "../services/database";
+import { getPoolStatus } from "../services/gemini-router";
 import { Messages } from "../services/message-store";
 import { flushRemoteAuthState, getAuthSyncStatus } from "./auth-sync";
 import { getAutoUpdaterStatus } from "./auto-updater";
@@ -261,7 +262,10 @@ export class Server {
           (pathname === "/status" || pathname === "/api/status") &&
           req.method === "GET"
         ) {
-          return json({ success: true, data: Server.getStatus() });
+          return json({
+            success: true,
+            data: { ...Server.getStatus(), aiPool: getPoolStatus() },
+          });
         }
 
         if (pathname === "/api/commands" && req.method === "GET") {

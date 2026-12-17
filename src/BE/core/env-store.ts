@@ -17,6 +17,13 @@ export const MANAGED_ENV_KEYS: readonly ManagedEnvMeta[] = [
     description: "API key untuk command .ai (Gemini + MCP tool calling).",
   },
   {
+    key: "GEMINI_API_KEYS",
+    label: "Gemini API Keys Pool",
+    isSecret: true,
+    description:
+      "Daftar API key Gemini (pisahkan koma/baris baru, opsional label:AIza...) untuk rotasi otomatis.",
+  },
+  {
     key: "GEMINI_MODEL",
     label: "Gemini Model",
     isSecret: false,

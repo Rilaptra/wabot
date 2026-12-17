@@ -9,6 +9,7 @@ export interface IConfig {
   port?: number;
   stickerPack?: string;
   stickerAuthor?: string;
+  aiModerationGroups?: string[];
 }
 
 const DEFAULT_CONFIG: IConfig = {

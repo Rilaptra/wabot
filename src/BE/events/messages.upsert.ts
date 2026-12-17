@@ -12,6 +12,7 @@ import { config } from "../core/config";
 import type { Chat } from "../../lib/types";
 import { sock } from "../core/bot";
 import { recordCommandUsage } from "../services/database";
+import { runDecision } from "../services/gemini-router";
 import { ErzyshAuth } from "../services/erzysh-auth";
 import { Messages } from "../services/message-store";
 
@@ -163,6 +164,32 @@ async function handleSingleMessage(
     content.documentMessage?.caption ||
     "";
   if (!body) return;
+
+  // Opt-in Decision 2 group spam/scam guard
+  if (
+    chat.isGroup &&
+    !m.key.fromMe &&
+    Array.isArray(config.aiModerationGroups) &&
+    config.aiModerationGroups.includes(chat.id)
+  ) {
+    runDecision({
+      context: body,
+      questions: [
+        {
+          id: "is_spam_or_scam",
+          type: "noul",
+          prompt:
+            "Is this WhatsApp group message spam, phishing, crypto/investment scam, or malicious link?",
+        },
+      ],
+    })
+      .then(async (res) => {
+        if (String(res.answers.is_spam_or_scam).toLowerCase() === "yes") {
+          await sock.sendMessage(chat.id, { delete: m.key }).catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }
 
   const { prefix, admins } = config;
   const usedPrefix = prefix.find((p) =>
