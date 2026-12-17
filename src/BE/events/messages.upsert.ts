@@ -160,6 +160,7 @@ async function handleSingleMessage(
     content.extendedTextMessage?.text ||
     content.imageMessage?.caption ||
     content.videoMessage?.caption ||
+    content.documentMessage?.caption ||
     "";
   if (!body) return;
 

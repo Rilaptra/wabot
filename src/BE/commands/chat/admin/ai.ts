@@ -1,11 +1,13 @@
 import {
   downloadMediaMessage,
   extractMessageContent,
+  type proto,
   type WAMessage,
 } from "@whiskeysockets/baileys";
 import type { MessageCommands } from "../../../../lib/types";
 import {
-  type AiAudioInput,
+  type AiMediaInput,
+  type AiMediaKind,
   type AiProgressEvent,
   DEFAULT_VOICE,
   PRESET_VOICES,
@@ -65,28 +67,143 @@ import {
 } from "../../../services/mcp-client";
 import { Messages } from "../../../services/message-store";
 
-async function extractAudioInputFromMessage(
-  message: WAMessage,
-  chatId: string,
-): Promise<AiAudioInput | undefined> {
-  const directContent = extractMessageContent(message.message);
-  if (directContent?.audioMessage) {
-    const buf = (await downloadMediaMessage(message, "buffer", {})) as Buffer;
+function normalizeMimeType(
+  mime: string | null | undefined,
+  fallback: string,
+): string {
+  const cleaned = (mime || "").split(";")[0]?.trim().toLowerCase();
+  return cleaned || fallback;
+}
+
+function classifyDocumentMime(mime: string): AiMediaKind | null {
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/")) return "video";
+  if (mime.startsWith("audio/")) return "audio";
+  if (
+    mime === "application/pdf" ||
+    mime.startsWith("text/") ||
+    mime === "application/json" ||
+    mime === "application/xml"
+  ) {
+    return "document";
+  }
+  return null;
+}
+
+function findContextInfo(
+  content: proto.IMessage | null | undefined,
+): proto.IContextInfo | undefined {
+  if (!content) return undefined;
+  for (const val of Object.values(content)) {
+    if (val && typeof val === "object" && "contextInfo" in val) {
+      const ctx = (val as { contextInfo?: proto.IContextInfo }).contextInfo;
+      if (ctx) return ctx;
+    }
+  }
+  return undefined;
+}
+
+async function extractMediaFromSingleContent(
+  content: proto.IMessage | null | undefined,
+  targetMsg: WAMessage,
+): Promise<AiMediaInput | undefined> {
+  if (!content) return undefined;
+
+  if (content.imageMessage) {
+    const buf = (await downloadMediaMessage(targetMsg, "buffer", {})) as Buffer;
     if (buf?.length) {
       return {
         buffer: buf,
-        mimeType: directContent.audioMessage.mimetype || "audio/ogg",
+        mimeType: normalizeMimeType(
+          content.imageMessage.mimetype,
+          "image/jpeg",
+        ),
+        kind: "image",
       };
     }
   }
 
-  const ctx = message.message?.extendedTextMessage?.contextInfo;
+  if (content.videoMessage) {
+    const buf = (await downloadMediaMessage(targetMsg, "buffer", {})) as Buffer;
+    if (buf?.length) {
+      return {
+        buffer: buf,
+        mimeType: normalizeMimeType(content.videoMessage.mimetype, "video/mp4"),
+        kind: "video",
+      };
+    }
+  }
+
+  if (content.audioMessage) {
+    const buf = (await downloadMediaMessage(targetMsg, "buffer", {})) as Buffer;
+    if (buf?.length) {
+      return {
+        buffer: buf,
+        mimeType: normalizeMimeType(content.audioMessage.mimetype, "audio/ogg"),
+        kind: "audio",
+      };
+    }
+  }
+
+  if (content.stickerMessage) {
+    const buf = (await downloadMediaMessage(targetMsg, "buffer", {})) as Buffer;
+    if (buf?.length) {
+      return {
+        buffer: buf,
+        mimeType: normalizeMimeType(
+          content.stickerMessage.mimetype,
+          "image/webp",
+        ),
+        kind: "image",
+      };
+    }
+  }
+
+  if (content.documentMessage) {
+    const mime = normalizeMimeType(
+      content.documentMessage.mimetype,
+      "application/octet-stream",
+    );
+    const kind = classifyDocumentMime(mime);
+    if (!kind) return undefined;
+
+    const buf = (await downloadMediaMessage(targetMsg, "buffer", {})) as Buffer;
+    if (buf?.length) {
+      return {
+        buffer: buf,
+        mimeType: mime,
+        kind,
+        fileName: content.documentMessage.fileName || undefined,
+      };
+    }
+  }
+
+  return undefined;
+}
+
+async function extractMediaInputsFromMessage(
+  message: WAMessage,
+  chatId: string,
+): Promise<AiMediaInput[]> {
+  const results: AiMediaInput[] = [];
+  const directContent = extractMessageContent(message.message);
+
+  try {
+    const directMedia = await extractMediaFromSingleContent(
+      directContent,
+      message,
+    );
+    if (directMedia) results.push(directMedia);
+  } catch {
+    // ignore if direct media is not downloadable
+  }
+
+  const ctx =
+    findContextInfo(directContent) || findContextInfo(message.message);
   const quoted = ctx?.quotedMessage;
-  if (!quoted) return undefined;
+  if (!quoted) return results;
 
   const quotedContent = extractMessageContent(quoted);
-  if (!quotedContent?.audioMessage) return undefined;
-
   const stanzaId = ctx?.stanzaId;
   const stored = stanzaId ? await Messages.get(stanzaId) : undefined;
   const targetMsg: WAMessage =
@@ -94,25 +211,29 @@ async function extractAudioInputFromMessage(
     ({
       key: {
         remoteJid: chatId,
-        id: stanzaId || "quoted-audio",
+        id: stanzaId || "quoted-media",
         fromMe: false,
       },
       message: quoted,
     } as WAMessage);
 
-  const buf = (await downloadMediaMessage(targetMsg, "buffer", {})) as Buffer;
-  if (!buf?.length) return undefined;
+  try {
+    const quotedMedia = await extractMediaFromSingleContent(
+      quotedContent,
+      targetMsg,
+    );
+    if (quotedMedia) results.push(quotedMedia);
+  } catch {
+    // ignore if quoted media is not downloadable
+  }
 
-  return {
-    buffer: buf,
-    mimeType: quotedContent.audioMessage.mimetype || "audio/ogg",
-  };
+  return results;
 }
 
 export default {
   name: "ai",
   description:
-    "Asisten AI Gemini (REST & Live API gemini-4-live) dengan MCP tool calling, input audio/VN, & output suara (Voice Note).",
+    "Asisten AI Gemini (REST & Live API gemini-4-live) dengan MCP tool calling, input multimedia (gambar, video, audio/VN, dokumen), & output suara (Voice Note).",
   aliases: ["ask", "agent", "gemini", "say", "speak"],
   category: ["chat", "group"],
   isAdminCommand: true,
@@ -120,9 +241,13 @@ export default {
     "ai [--live] [--audio|--vn] [--voice=<Nama>] [--model=<id>] [--profile=<nama>] [--max-steps=<N>] [--allow-write] <perintah | voices>",
 
   async execute(message, args, chat) {
+    const directContent = extractMessageContent(message.message);
     const rawText = (
-      message.message?.conversation ||
-      message.message?.extendedTextMessage?.text ||
+      directContent?.conversation ||
+      directContent?.extendedTextMessage?.text ||
+      directContent?.imageMessage?.caption ||
+      directContent?.videoMessage?.caption ||
+      directContent?.documentMessage?.caption ||
       ""
     ).trim();
     const invoked =
@@ -188,15 +313,10 @@ export default {
       }
     }
 
-    let audioInput: AiAudioInput | undefined;
-    try {
-      audioInput = await extractAudioInputFromMessage(message, chat.id);
-    } catch {
-      // ignore if quoted message is not downloadable audio
-    }
+    const mediaInputs = await extractMediaInputsFromMessage(message, chat.id);
 
     const prompt = promptParts.join(" ").trim();
-    if (!prompt && !audioInput) {
+    if (!prompt && mediaInputs.length === 0) {
       await Messages.send(
         chat.id,
         {
@@ -209,7 +329,7 @@ export default {
             "• `.ai --voice=Puck ucapkan selamat pagi!` _(pilih suara)_",
             "• `.ai --max-steps=20 cari & rangkum file laporan di PC` _(multi-step MCP)_",
             "• `.say Halo, ini suara dari Gemini 4 Live!`",
-            "• Reply VN dengan `.ai` atau `.ai --audio` untuk input suara!",
+            "• Kirim/reply gambar, video, VN, stiker, atau PDF dengan `.ai` / `.say`!",
             "• `.ai voices` untuk lihat daftar suara yang tersedia.",
           ].join("\n"),
         },
@@ -349,7 +469,7 @@ export default {
         audioOutput,
         voiceName,
         model: modelOverride,
-        audioInput,
+        mediaInputs,
         erzyshSession,
         onProgress: handleProgress,
       });

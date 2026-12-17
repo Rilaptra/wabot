@@ -1,5 +1,9 @@
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { generateLog } from "../utils/logger";
 import type { ErzyshSession } from "./erzysh-auth";
+import { getFfmpegBin } from "./ffmpeg-manager";
 import {
   callMcpTool,
   DANGEROUS_MCP_TOOLS,
@@ -8,6 +12,7 @@ import {
   getMcpConfig,
   type McpProfile,
 } from "./mcp-client";
+import { hasAudioStream } from "./media";
 
 /**
  * Tool Erzysh yang membutuhkan sesi akun login (tidak boleh guest / mcp-hub).
@@ -104,6 +109,10 @@ interface GeminiPart {
     mimeType: string;
     data: string;
   };
+  fileData?: {
+    mimeType?: string;
+    fileUri: string;
+  };
   functionCall?: {
     id?: string;
     name: string;
@@ -133,6 +142,15 @@ interface GeminiGenerateResponse {
     code?: number;
     message?: string;
   };
+}
+
+export type AiMediaKind = "image" | "video" | "audio" | "document";
+
+export interface AiMediaInput {
+  buffer: Buffer;
+  mimeType: string;
+  kind: AiMediaKind;
+  fileName?: string;
 }
 
 export interface AiAudioInput {
@@ -167,6 +185,7 @@ export interface AiAgentOptions {
   audioOutput?: boolean;
   voiceName?: string;
   audioInput?: AiAudioInput;
+  mediaInputs?: AiMediaInput[];
   erzyshSession?: ErzyshSession | null;
   onProgress?: (event: AiProgressEvent) => void;
 }
@@ -267,8 +286,6 @@ function getJakartaTimeString(): string {
  * Convert any WhatsApp audio buffer (OGG/MP3/M4A/MP4) to 16kHz mono 16-bit LE PCM
  * for Gemini Live API input.
  */
-import { getFfmpegBin } from "./ffmpeg-manager";
-
 async function convertAudioToPcm16k(inputBuf: Buffer): Promise<Buffer> {
   const ffmpegBin = await getFfmpegBin();
   const proc = Bun.spawn(
@@ -365,6 +382,250 @@ async function convertPcmToOggOpus(
   return Buffer.from(outBuf);
 }
 
+const MAX_INLINE_MEDIA_BYTES = 15 * 1024 * 1024; // 15 MB raw (~20 MB base64)
+
+/**
+ * Convert an image (e.g. WebP sticker, HEIC, GIF) to a single JPEG frame for Live API.
+ */
+async function convertImageToJpeg(inputBuf: Buffer): Promise<Buffer> {
+  const id = crypto.randomUUID().slice(0, 10);
+  const inputPath = path.join(os.tmpdir(), `wabot-ai-img-${id}.bin`);
+  await Bun.write(inputPath, inputBuf);
+  try {
+    const ffmpegBin = await getFfmpegBin();
+    const proc = Bun.spawn(
+      [
+        ffmpegBin,
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        inputPath,
+        "-vframes",
+        "1",
+        "-vf",
+        "scale='min(1280,iw)':-1",
+        "-f",
+        "image2",
+        "-c:v",
+        "mjpeg",
+        "-q:v",
+        "3",
+        "pipe:1",
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const [outBuf, errText, code] = await Promise.all([
+      new Response(proc.stdout).arrayBuffer(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    if (code !== 0 || outBuf.byteLength === 0) {
+      throw new Error(
+        `Gagal mengonversi gambar ke JPEG: ${errText.slice(0, 160) || `exit ${code}`}`,
+      );
+    }
+    return Buffer.from(outBuf);
+  } finally {
+    rmSync(inputPath, { force: true });
+  }
+}
+
+/**
+ * Extract up to `maxFrames` JPEG keyframes from a video buffer for Gemini Live API.
+ */
+async function extractVideoFramesForLive(
+  videoBuf: Buffer,
+  maxFrames = 8,
+): Promise<Buffer[]> {
+  const id = crypto.randomUUID().slice(0, 10);
+  const inputPath = path.join(os.tmpdir(), `wabot-ai-vid-${id}.mp4`);
+  const framesDir = path.join(os.tmpdir(), `wabot-ai-frames-${id}`);
+  mkdirSync(framesDir, { recursive: true });
+  await Bun.write(inputPath, videoBuf);
+
+  try {
+    const ffmpegBin = await getFfmpegBin();
+    const outPattern = path.join(framesDir, "frame-%03d.jpg");
+    const proc = Bun.spawn(
+      [
+        ffmpegBin,
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        inputPath,
+        "-vf",
+        "fps=1,scale='min(768,iw)':-1",
+        "-frames:v",
+        String(maxFrames),
+        "-q:v",
+        "4",
+        outPattern,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const [errText, code] = await Promise.all([
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+
+    let files = readdirSync(framesDir)
+      .filter((f) => f.endsWith(".jpg"))
+      .sort();
+
+    // Fallback for sub-1s videos/GIFs where fps=1 yields 0 frames
+    if (files.length === 0) {
+      const procSingle = Bun.spawn(
+        [
+          ffmpegBin,
+          "-y",
+          "-v",
+          "error",
+          "-i",
+          inputPath,
+          "-vframes",
+          "1",
+          "-vf",
+          "scale='min(768,iw)':-1",
+          "-q:v",
+          "4",
+          path.join(framesDir, "frame-001.jpg"),
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      await procSingle.exited;
+      files = readdirSync(framesDir)
+        .filter((f) => f.endsWith(".jpg"))
+        .sort();
+    }
+
+    if (files.length === 0) {
+      throw new Error(
+        `Gagal mengekstrak frame video: ${errText.slice(0, 160) || `exit ${code}`}`,
+      );
+    }
+
+    const buffers: Buffer[] = [];
+    for (const file of files) {
+      const ab = await Bun.file(path.join(framesDir, file)).arrayBuffer();
+      buffers.push(Buffer.from(ab));
+    }
+    return buffers;
+  } finally {
+    rmSync(inputPath, { force: true });
+    rmSync(framesDir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Upload media >15 MB to Gemini Files API so REST generateContent can reference it via fileData.
+ */
+async function uploadMediaToGeminiFilesApi(
+  apiKey: string,
+  media: AiMediaInput,
+): Promise<{ fileUri: string; mimeType: string }> {
+  const startUrl = `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`;
+  const displayName = media.fileName || `wabot-media-${Date.now()}`;
+
+  const startRes = await fetch(startUrl, {
+    method: "POST",
+    headers: {
+      "X-Goog-Upload-Protocol": "resumable",
+      "X-Goog-Upload-Command": "start",
+      "X-Goog-Upload-Header-Content-Length": String(media.buffer.length),
+      "X-Goog-Upload-Header-Content-Type": media.mimeType,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ file: { display_name: displayName } }),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (!startRes.ok) {
+    throw new Error(
+      `Gagal memulai upload Gemini Files API (${startRes.status}): ${await startRes.text()}`,
+    );
+  }
+
+  const uploadUrl = startRes.headers.get("x-goog-upload-url");
+  if (!uploadUrl) {
+    throw new Error("Gemini Files API tidak mengembalikan x-goog-upload-url.");
+  }
+
+  const uploadRes = await fetch(uploadUrl, {
+    method: "POST",
+    headers: {
+      "Content-Length": String(media.buffer.length),
+      "X-Goog-Upload-Offset": "0",
+      "X-Goog-Upload-Command": "upload, finalize",
+    },
+    body: new Uint8Array(media.buffer),
+    signal: AbortSignal.timeout(120_000),
+  });
+
+  if (!uploadRes.ok) {
+    throw new Error(
+      `Gagal mengunggah media ke Gemini Files API (${uploadRes.status}): ${await uploadRes.text()}`,
+    );
+  }
+
+  const uploaded = (await uploadRes.json()) as {
+    file?: { name?: string; uri?: string; mimeType?: string; state?: string };
+  };
+  const fileName = uploaded.file?.name;
+  let fileUri = uploaded.file?.uri;
+  let state = uploaded.file?.state || "ACTIVE";
+
+  // Videos often enter PROCESSING state briefly before becoming ACTIVE
+  const deadline = Date.now() + 60_000;
+  while (state === "PROCESSING" && fileName && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 2_000));
+    const checkRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(15_000) },
+    );
+    if (checkRes.ok) {
+      const checkData = (await checkRes.json()) as {
+        uri?: string;
+        state?: string;
+      };
+      state = checkData.state || state;
+      if (checkData.uri) fileUri = checkData.uri;
+    }
+  }
+
+  if (state === "FAILED") {
+    throw new Error("Gemini Files API gagal memproses file media.");
+  }
+  if (!fileUri) {
+    throw new Error("Gemini Files API tidak mengembalikan file URI.");
+  }
+
+  return {
+    fileUri,
+    mimeType: uploaded.file?.mimeType || media.mimeType,
+  };
+}
+
+function buildDefaultMediaPrompt(mediaList: AiMediaInput[]): string {
+  if (mediaList.length === 0) return "";
+  const kinds = new Set(mediaList.map((m) => m.kind));
+  if (kinds.size === 1) {
+    const only = mediaList[0].kind;
+    if (only === "audio") {
+      return "Dengarkan audio ini lalu tanggapi atau jalankan perintah di dalamnya.";
+    }
+    if (only === "image") {
+      return "Analisis dan jelaskan gambar ini secara ringkas dan jelas.";
+    }
+    if (only === "video") {
+      return "Analisis dan jelaskan isi video ini (termasuk audio/ucapan jika ada) secara ringkas dan jelas.";
+    }
+    return "Baca dan rangkum isi dokumen ini secara ringkas dan jelas.";
+  }
+  return "Analisis semua media yang dilampirkan ini secara ringkas dan jelas.";
+}
+
 /**
  * Compact tool declarations for Live API to stay well under the 65K TPM free-tier cap.
  */
@@ -431,7 +692,7 @@ async function runLiveApiSession(params: {
   allowWrite: boolean;
   audioOutput: boolean;
   voiceName: string;
-  audioInput?: AiAudioInput;
+  mediaInputs: AiMediaInput[];
   maxSteps: number;
   erzyshSession?: ErzyshSession | null;
   onProgress?: (event: AiProgressEvent) => void;
@@ -446,15 +707,95 @@ async function runLiveApiSession(params: {
     allowWrite,
     audioOutput,
     voiceName,
-    audioInput,
+    mediaInputs,
     maxSteps,
     erzyshSession,
     onProgress,
   } = params;
 
-  const pcmInput = audioInput
-    ? await convertAudioToPcm16k(audioInput.buffer)
-    : null;
+  const liveMediaParts: GeminiPart[] = [];
+  let hasAudioInputForLive = false;
+
+  if (mediaInputs.length > 0) {
+    emitProgress(onProgress, {
+      phase: "init",
+      step: 0,
+      maxSteps,
+      detail: "Menyiapkan media input untuk Gemini Live API...",
+      toolsUsedCount: 0,
+    });
+  }
+
+  for (const item of mediaInputs) {
+    if (item.kind === "audio") {
+      const pcm = await convertAudioToPcm16k(item.buffer);
+      hasAudioInputForLive = true;
+      liveMediaParts.push({
+        inlineData: {
+          mimeType: "audio/pcm;rate=16000",
+          data: pcm.toString("base64"),
+        },
+      });
+    } else if (item.kind === "image") {
+      const mime = item.mimeType.toLowerCase();
+      if (mime === "image/jpeg" || mime === "image/png") {
+        liveMediaParts.push({
+          inlineData: {
+            mimeType: mime,
+            data: item.buffer.toString("base64"),
+          },
+        });
+      } else {
+        const jpegBuf = await convertImageToJpeg(item.buffer);
+        liveMediaParts.push({
+          inlineData: {
+            mimeType: "image/jpeg",
+            data: jpegBuf.toString("base64"),
+          },
+        });
+      }
+    } else if (item.kind === "video") {
+      const frames = await extractVideoFramesForLive(item.buffer, 8);
+      for (const frame of frames) {
+        liveMediaParts.push({
+          inlineData: {
+            mimeType: "image/jpeg",
+            data: frame.toString("base64"),
+          },
+        });
+      }
+      if (await hasAudioStream(item.buffer)) {
+        try {
+          const videoPcm = await convertAudioToPcm16k(item.buffer);
+          hasAudioInputForLive = true;
+          liveMediaParts.push({
+            inlineData: {
+              mimeType: "audio/pcm;rate=16000",
+              data: videoPcm.toString("base64"),
+            },
+          });
+        } catch {
+          // Ignore audio extraction failure on silent/corrupt audio track
+        }
+      }
+    } else if (item.kind === "document") {
+      const mime = item.mimeType.toLowerCase();
+      if (
+        mime.startsWith("text/") ||
+        mime === "application/json" ||
+        mime === "application/xml"
+      ) {
+        const textBody = item.buffer.toString("utf8").slice(0, 24_000);
+        liveMediaParts.push({
+          text: `[Lampiran dokumen${item.fileName ? `: ${item.fileName}` : ""}]\n${textBody}`,
+        });
+      } else {
+        throw new Error(
+          "Dokumen biner (seperti PDF) belum didukung di mode Live API (--live / --audio / .say). Gunakan .ai tanpa flag audio/live.",
+        );
+      }
+    }
+  }
 
   const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
   const modelResource = model.startsWith("models/") ? model : `models/${model}`;
@@ -548,7 +889,7 @@ async function runLiveApiSession(params: {
           parts: [{ text: systemInstruction }],
         },
         outputAudioTranscription: {},
-        ...(pcmInput ? { inputAudioTranscription: {} } : {}),
+        ...(hasAudioInputForLive ? { inputAudioTranscription: {} } : {}),
         ...(compactTools.length > 0
           ? { tools: [{ functionDeclarations: compactTools }] }
           : {}),
@@ -610,20 +951,12 @@ async function runLiveApiSession(params: {
           detail: "Menganalisis permintaan di Gemini Live API...",
           toolsUsedCount: toolsUsed.length,
         });
-        const parts: GeminiPart[] = [];
-        if (pcmInput) {
-          parts.push({
-            inlineData: {
-              mimeType: "audio/pcm;rate=16000",
-              data: pcmInput.toString("base64"),
-            },
-          });
-        }
+        const parts: GeminiPart[] = [...liveMediaParts];
         if (userPrompt.trim()) {
           parts.push({ text: userPrompt.trim() });
-        } else if (pcmInput) {
+        } else if (mediaInputs.length > 0) {
           parts.push({
-            text: "Dengarkan audio ini lalu tanggapi atau jalankan perintah di dalamnya.",
+            text: buildDefaultMediaPrompt(mediaInputs),
           });
         }
 
@@ -877,10 +1210,21 @@ export async function runAiMcpAgent(
     model = DEFAULT_LIVE_MODEL;
   }
 
+  const mediaInputs: AiMediaInput[] = [...(options.mediaInputs ?? [])];
+  if (options.audioInput) {
+    mediaInputs.push({
+      buffer: options.audioInput.buffer,
+      mimeType: options.audioInput.mimeType || "audio/ogg",
+      kind: "audio",
+    });
+  }
+  const hasAudioWithoutText =
+    mediaInputs.some((m) => m.kind === "audio") && !userPrompt.trim();
+
   const useLiveTransport = isLiveApiModel(model);
   const smartProfile = options.profile
     ? options.profile
-    : detectSmartProfile(userPrompt, Boolean(options.audioInput));
+    : detectSmartProfile(userPrompt, hasAudioWithoutText);
   const profile: McpProfile = smartProfile === "none" ? "all" : smartProfile;
   const allowWrite = Boolean(options.allowWrite);
   const maxSteps = Math.max(
@@ -940,7 +1284,7 @@ export async function runAiMcpAgent(
       allowWrite,
       audioOutput,
       voiceName,
-      audioInput: options.audioInput,
+      mediaInputs,
       maxSteps,
       erzyshSession,
       onProgress,
@@ -949,19 +1293,36 @@ export async function runAiMcpAgent(
 
   // Standard REST generateContent transport
   const initialParts: GeminiPart[] = [];
-  if (options.audioInput) {
-    initialParts.push({
-      inlineData: {
-        mimeType: options.audioInput.mimeType || "audio/ogg",
-        data: options.audioInput.buffer.toString("base64"),
-      },
-    });
+  for (const item of mediaInputs) {
+    if (item.buffer.length > MAX_INLINE_MEDIA_BYTES) {
+      emitProgress(onProgress, {
+        phase: "init",
+        step: 0,
+        maxSteps,
+        detail: `Mengunggah media besar (${(item.buffer.length / (1024 * 1024)).toFixed(1)} MB) ke Gemini...`,
+        toolsUsedCount: 0,
+      });
+      const uploaded = await uploadMediaToGeminiFilesApi(apiKey, item);
+      initialParts.push({
+        fileData: {
+          mimeType: uploaded.mimeType,
+          fileUri: uploaded.fileUri,
+        },
+      });
+    } else {
+      initialParts.push({
+        inlineData: {
+          mimeType: item.mimeType,
+          data: item.buffer.toString("base64"),
+        },
+      });
+    }
   }
   if (userPrompt.trim()) {
     initialParts.push({ text: userPrompt.trim() });
-  } else if (options.audioInput) {
+  } else if (mediaInputs.length > 0) {
     initialParts.push({
-      text: "Dengarkan audio ini lalu tanggapi atau jalankan perintah di dalamnya.",
+      text: buildDefaultMediaPrompt(mediaInputs),
     });
   }
 
