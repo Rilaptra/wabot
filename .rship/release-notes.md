@@ -1,4 +1,5 @@
-### Highlights
-- Added `getMediaType` utility to inspect media and document message types.
-- Added `extractMessageText` utility for reliable container unwrapping and text retrieval.
-- Refactored user chat commands to use the new helper functions for cleaner media handling.
+### wabot v2.18.1
+
+- Modified 1 file(s) without public API additions or removals
+
+See `CHANGELOG.md` for full details.
