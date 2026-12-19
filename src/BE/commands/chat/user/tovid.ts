@@ -6,8 +6,10 @@ import { convertToMp4 } from "../../../services/media";
 import {
   downloadFromUrl,
   downloadStickerAudio,
+  extractMessageText,
   findMedia,
   findSticker,
+  getMediaType,
 } from "../../../utils/whatsapp-helpers";
 
 export default {
@@ -19,10 +21,7 @@ export default {
   usage:
     "tovid [--gif] [--mute] (balas stiker animasi/video atau sertakan URL)",
   async execute(message, args, chat) {
-    const rawText =
-      message.message?.conversation ||
-      message.message?.extendedTextMessage?.text ||
-      "";
+    const rawText = extractMessageText(message);
     const lowerArgs = args.map((a) => a.toLowerCase());
     const asGif =
       lowerArgs.includes("--gif") ||
@@ -64,7 +63,7 @@ export default {
           audioBuffer = stickerAudio;
         } else {
           const mediaMsg = await findMedia(message);
-          if (mediaMsg?.message?.videoMessage) {
+          if (mediaMsg && getMediaType(mediaMsg) === "video") {
             inputExt = "mp4";
             inputBuffer = (await downloadMediaMessage(
               mediaMsg,

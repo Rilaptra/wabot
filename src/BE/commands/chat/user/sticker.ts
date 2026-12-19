@@ -14,7 +14,11 @@ import {
   videoToSoundSticker,
 } from "../../../services/media";
 import { generateLog } from "../../../utils/logger";
-import { findMedia } from "../../../utils/whatsapp-helpers";
+import {
+  extractMessageText,
+  findMedia,
+  getMediaType,
+} from "../../../utils/whatsapp-helpers";
 
 export default {
   name: "sticker",
@@ -25,12 +29,7 @@ export default {
   usage:
     "sticker [--crop] [--sound] [| Pack | Author] (kirim/balas gambar/video atau sertakan URL)",
   async execute(message, args, chat) {
-    const rawText =
-      message.message?.conversation ||
-      message.message?.extendedTextMessage?.text ||
-      message.message?.imageMessage?.caption ||
-      message.message?.videoMessage?.caption ||
-      "";
+    const rawText = extractMessageText(message);
 
     const beforePipe = rawText.split("|")[0] || "";
     const flagTokens = beforePipe
@@ -61,7 +60,7 @@ export default {
       const mediaResult = await findMedia(message);
 
       if (mediaResult) {
-        isVideo = Boolean(mediaResult.message?.videoMessage);
+        isVideo = getMediaType(mediaResult) === "video";
         mediaBuffer = (await downloadMediaMessage(
           mediaResult,
           "buffer",

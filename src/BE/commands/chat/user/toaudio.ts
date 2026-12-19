@@ -5,8 +5,10 @@ import { extractAudio } from "../../../services/media";
 import { Messages } from "../../../services/message-store";
 import {
   downloadStickerAudio,
+  extractMessageText,
   findMedia,
   findSticker,
+  getMediaType,
 } from "../../../utils/whatsapp-helpers";
 
 export default {
@@ -17,10 +19,7 @@ export default {
   category: ["chat", "group"],
   usage: "toaudio [--vn] (balas video atau Sound Sticker)",
   async execute(message, args, chat) {
-    const rawText =
-      message.message?.conversation ||
-      message.message?.extendedTextMessage?.text ||
-      "";
+    const rawText = extractMessageText(message);
     const asVoiceNote =
       args.some((a) => a.toLowerCase() === "--vn") ||
       /^\S*(vn|ptt)\b/i.test(rawText.slice(1).trim());
@@ -88,7 +87,7 @@ export default {
     }
 
     const mediaMsg = await findMedia(message);
-    if (!mediaMsg?.message?.videoMessage) {
+    if (!mediaMsg || getMediaType(mediaMsg) !== "video") {
       await Messages.send(
         chat.id,
         {

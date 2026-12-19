@@ -12,9 +12,11 @@ import { Messages } from "../../../services/message-store";
 import { generateLog } from "../../../utils/logger";
 import {
   downloadStickerAudio,
+  extractMessageText,
   findAudio,
   findMedia,
   findSticker,
+  getMediaType,
 } from "../../../utils/whatsapp-helpers";
 
 interface PendingMix {
@@ -48,12 +50,7 @@ export default {
     "mix [sticker] [crop] [| Pack | Author] [cancel] (2 langkah: reply visual lalu reply audio, atau sebaliknya)",
   async execute(message, args, chat) {
     const senderKey = `${chat.id}:${message.key.participant || message.key.remoteJid || "me"}`;
-    const rawText =
-      message.message?.conversation ||
-      message.message?.extendedTextMessage?.text ||
-      message.message?.imageMessage?.caption ||
-      message.message?.videoMessage?.caption ||
-      "";
+    const rawText = extractMessageText(message);
 
     const beforePipe = rawText.split("|")[0] || "";
     const flagTokens = beforePipe
@@ -97,9 +94,11 @@ export default {
       const mediaMsg = await findMedia(message);
       const stickerMsg = await findSticker(message);
 
+      const mediaType = getMediaType(mediaMsg);
+
       if (audioMsg) {
         audio = (await downloadMediaMessage(audioMsg, "buffer", {})) as Buffer;
-      } else if (mediaMsg?.message?.videoMessage) {
+      } else if (mediaMsg && mediaType === "video") {
         const buf = (await downloadMediaMessage(
           mediaMsg,
           "buffer",
@@ -110,7 +109,7 @@ export default {
         } else {
           visual = { buffer: buf, type: "video" };
         }
-      } else if (mediaMsg?.message?.imageMessage) {
+      } else if (mediaMsg && mediaType === "image") {
         const buf = (await downloadMediaMessage(
           mediaMsg,
           "buffer",

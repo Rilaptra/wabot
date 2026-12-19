@@ -1,7 +1,4 @@
-### wabot v2.17.0
-
-- **New:** Added new module/feature file: src/BE/commands/chat/user/ask.ts
-- **New:** Added new module/feature file: src/BE/services/gemini-router.ts
-- **New:** Added new public export `GeminiQuotaRow` in src/BE/services/database.ts
-
-See `CHANGELOG.md` for full details.
+### Highlights
+- Added `getMediaType` utility to inspect media and document message types.
+- Added `extractMessageText` utility for reliable container unwrapping and text retrieval.
+- Refactored user chat commands to use the new helper functions for cleaner media handling.

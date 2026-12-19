@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.18.0] - 2026-12-19
+
+### ✨ Added
+
+- Exported new public helper `getMediaType` to accurately determine media types (`image`, `video`, or `null`) including document messages.
+- Exported new public helper `extractMessageText` to cleanly unwrap message containers and retrieve text/captions.
+
+### 🔧 Changed
+
+- Updated chat commands (`mix`, `sticker`, `toaudio`, `tovid`) to leverage `getMediaType` and `extractMessageText` for robust message and media parsing.
+
 ## [2.17.0] - 2026-12-17
 
 ### ✨ Added

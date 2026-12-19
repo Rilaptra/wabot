@@ -55,27 +55,121 @@ export async function getQuotedMessage(
   } as WAMessage & { currentMessage?: WAMessage };
 }
 
-/**
- * Mencari media (gambar/video) di pesan saat ini atau di pesan yang di-quote.
- */
-export async function findMedia(message: WAMessage): Promise<WAMessage | null> {
-  if (message.message?.imageMessage || message.message?.videoMessage) {
-    return message;
+function getDocumentMediaType(
+  doc: proto.Message.IDocumentMessage,
+): "image" | "video" | null {
+  const mime = (doc.mimetype || "").toLowerCase();
+  const fileName = doc.fileName || "";
+
+  if (
+    mime.startsWith("video/") ||
+    mime === "image/gif" ||
+    /\.(mp4|webm|mov|mkv|avi|m4v|gif)$/i.test(fileName)
+  ) {
+    return "video";
   }
 
-  if (message.message?.extendedTextMessage?.contextInfo?.quotedMessage) {
-    const quoted =
-      message.message.extendedTextMessage.contextInfo.quotedMessage;
-    if (quoted.imageMessage || quoted.videoMessage) {
-      return {
-        key: {
-          ...message.message.extendedTextMessage.contextInfo,
-          remoteJid: message.key.remoteJid!,
-        },
-        message: quoted,
-      } as WAMessage;
-    }
+  if (
+    mime.startsWith("image/") ||
+    /\.(png|jpe?g|webp|bmp|tiff?|avif)$/i.test(fileName)
+  ) {
+    return "image";
   }
+
+  return null;
+}
+
+function isAudioDocument(doc: proto.Message.IDocumentMessage): boolean {
+  const mime = (doc.mimetype || "").toLowerCase();
+  const fileName = doc.fileName || "";
+  return (
+    mime.startsWith("audio/") ||
+    /\.(mp3|ogg|opus|wav|m4a|aac|flac)$/i.test(fileName)
+  );
+}
+
+/**
+ * Mengembalikan tipe media ("image" | "video" | null) dari pesan (termasuk documentMessage).
+ */
+export function getMediaType(
+  message: WAMessage | null | undefined,
+): "image" | "video" | null {
+  const content = extractMessageContent(message?.message);
+  if (!content) return null;
+  if (content.videoMessage) return "video";
+  if (content.imageMessage) return "image";
+  if (content.documentMessage) {
+    return getDocumentMediaType(content.documentMessage);
+  }
+  return null;
+}
+
+/**
+ * Mengambil teks atau caption dari pesan setelah unwrap container (documentWithCaptionMessage, dll).
+ */
+export function extractMessageText(message: WAMessage): string {
+  const content = extractMessageContent(message.message);
+  return (
+    content?.conversation ||
+    content?.extendedTextMessage?.text ||
+    content?.imageMessage?.caption ||
+    content?.videoMessage?.caption ||
+    content?.documentMessage?.caption ||
+    ""
+  );
+}
+
+function unwrapMedia(msg: WAMessage): WAMessage | null {
+  const content = extractMessageContent(msg.message);
+  if (!content) return null;
+
+  if (content.imageMessage) {
+    return {
+      ...msg,
+      message: { imageMessage: content.imageMessage },
+    } as WAMessage;
+  }
+
+  if (content.videoMessage) {
+    return {
+      ...msg,
+      message: { videoMessage: content.videoMessage },
+    } as WAMessage;
+  }
+
+  if (
+    content.documentMessage &&
+    getDocumentMediaType(content.documentMessage)
+  ) {
+    return {
+      ...msg,
+      message: { documentMessage: content.documentMessage },
+    } as WAMessage;
+  }
+
+  return null;
+}
+
+/**
+ * Mencari media (gambar/video/dokumen gambar-video) di pesan saat ini atau di pesan yang di-quote.
+ */
+export async function findMedia(message: WAMessage): Promise<WAMessage | null> {
+  const direct = unwrapMedia(message);
+  if (direct) return direct;
+
+  const content = extractMessageContent(message.message);
+  const ctx = content?.extendedTextMessage?.contextInfo;
+  if (ctx?.quotedMessage) {
+    const quotedMsg: WAMessage = {
+      key: {
+        ...ctx,
+        remoteJid: message.key.remoteJid!,
+      },
+      message: ctx.quotedMessage,
+    };
+    return unwrapMedia(quotedMsg);
+  }
+
   return null;
 }
 
@@ -167,23 +261,45 @@ export async function downloadStickerAudio(
   return (await downloadMediaMessage(audioWrapper, "buffer", {})) as Buffer;
 }
 
+function unwrapAudio(msg: WAMessage): WAMessage | null {
+  const content = extractMessageContent(msg.message);
+  if (!content) return null;
+
+  if (content.audioMessage) {
+    return {
+      ...msg,
+      message: { audioMessage: content.audioMessage },
+    } as WAMessage;
+  }
+
+  if (content.documentMessage && isAudioDocument(content.documentMessage)) {
+    return {
+      ...msg,
+      message: { documentMessage: content.documentMessage },
+    } as WAMessage;
+  }
+
+  return null;
+}
+
 /**
  * Mencari pesan audio / voice note di pesan saat ini atau di pesan yang di-quote.
  */
 export async function findAudio(message: WAMessage): Promise<WAMessage | null> {
-  if (message.message?.audioMessage) {
-    return message;
-  }
+  const direct = unwrapAudio(message);
+  if (direct) return direct;
 
-  const ctx = message.message?.extendedTextMessage?.contextInfo;
-  if (ctx?.quotedMessage?.audioMessage) {
-    return {
+  const content = extractMessageContent(message.message);
+  const ctx = content?.extendedTextMessage?.contextInfo;
+  if (ctx?.quotedMessage) {
+    const quotedMsg: WAMessage = {
       key: {
         ...ctx,
         remoteJid: message.key.remoteJid!,
       },
       message: ctx.quotedMessage,
-    } as WAMessage;
+    };
+    return unwrapAudio(quotedMsg);
   }
 
   return null;
