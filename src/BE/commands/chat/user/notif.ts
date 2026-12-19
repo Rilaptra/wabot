@@ -305,7 +305,7 @@ export default {
           `• \`${p}notif <digest|tugas|jadwal|notebook> <on|off>\``,
           `• \`${p}notif test\` — kirim pesan tes lewat Erzysh Hub`,
           `• \`${p}notif now\` — kirim digest pribadimu sekarang juga`,
-          `• Atur juga di Web: https://erzysh.vercel.app/dashboard/profile`,
+          `• Atur juga di Web: https://erzysh.netlify.app/dashboard/profile`,
         ].join("\n"),
       },
       true,

@@ -9,7 +9,7 @@ import { checkAndApplyAutoUpdate } from "../../../core/auto-updater";
 import { callMcpTool, getMcpConfig } from "../../../services/mcp-client";
 import { Messages } from "../../../services/message-store";
 
-const GHOST_DOWNLOAD_URL = "https://erzysh.vercel.app/api/ghost/download";
+const GHOST_DOWNLOAD_URL = "https://erzysh.netlify.app/api/ghost/download";
 
 function buildGhostUpdatePsScript(): string {
   return [

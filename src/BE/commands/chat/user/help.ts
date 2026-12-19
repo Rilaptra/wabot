@@ -139,7 +139,7 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
         desc: "Teks atau link yang ingin dijadikan QR Code.",
       },
     ],
-    examples: ["{p}qr https://erzysh.vercel.app", "{p}qr Halo dunia!"],
+    examples: ["{p}qr https://erzysh.netlify.app", "{p}qr Halo dunia!"],
   },
   fetch: {
     summary:
@@ -332,7 +332,7 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
       "{p}cluster handoff",
     ],
     notes: [
-      "Semua pengaturan juga bisa dikontrol lewat web di https://erzysh.vercel.app/wabot.",
+      "Semua pengaturan juga bisa dikontrol lewat web di https://erzysh.netlify.app/wabot.",
     ],
   },
   snipe: {

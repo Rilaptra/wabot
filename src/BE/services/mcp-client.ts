@@ -76,7 +76,7 @@ export function getMcpConfig(): {
   configured: boolean;
 } {
   const hubUrl = (
-    process.env.ERZYSH_HUB_URL?.trim() || "https://erzysh.vercel.app"
+    process.env.ERZYSH_HUB_URL?.trim() || "https://erzysh.netlify.app"
   ).replace(/\/+$/, "");
   const token =
     process.env.ERZYSH_MCP_TOKEN?.trim() ||
