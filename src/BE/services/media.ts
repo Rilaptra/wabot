@@ -91,19 +91,67 @@ export async function hasAudioStream(inputBuffer: Buffer): Promise<boolean> {
 }
 
 /**
+ * Detects Animated WebP containers (`RIFF....WEBPVP8X` with the ANIM bit set).
+ * WhatsApp Sticker Maker often wraps single-frame static stickers in this container,
+ * which native `Bun.Image` cannot decode directly.
+ */
+function isAnimatedWebp(buf: Buffer): boolean {
+  return (
+    buf.length >= 21 &&
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP" &&
+    buf.subarray(12, 16).toString("ascii") === "VP8X" &&
+    (buf[20]! & 0x02) !== 0
+  );
+}
+
+/**
+ * Decodes the first frame of an animated WebP (or other unsupported image container)
+ * to PNG via ffmpeg so `Bun.Image` can process it normally.
+ */
+async function decodeFirstFrameToPng(inputBuffer: Buffer): Promise<Buffer> {
+  return withTempFiles(inputBuffer, "bin", "png", async (inPath, outPath) => {
+    await runFfmpeg(["-i", inPath, "-frames:v", "1", outPath]);
+    return Buffer.from(await Bun.file(outPath).arrayBuffer());
+  });
+}
+
+async function withBunImage<T>(
+  inputBuffer: Buffer,
+  fn: (pipeline: InstanceType<typeof Bun.Image>) => Promise<T>,
+): Promise<T> {
+  if (isAnimatedWebp(inputBuffer)) {
+    const pngBuf = await decodeFirstFrameToPng(inputBuffer);
+    return await fn(new Bun.Image(pngBuf, { maxPixels: MAX_IMAGE_PIXELS }));
+  }
+
+  try {
+    return await fn(
+      new Bun.Image(inputBuffer, { maxPixels: MAX_IMAGE_PIXELS }),
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (/decode failed/i.test(message)) {
+      const pngBuf = await decodeFirstFrameToPng(inputBuffer);
+      return await fn(new Bun.Image(pngBuf, { maxPixels: MAX_IMAGE_PIXELS }));
+    }
+    throw err;
+  }
+}
+
+/**
  * Static image -> 512x512 WebP sticker with EXIF using native Bun.Image.
  */
 export async function imageToSticker(
   inputBuffer: Buffer,
   options: { pack?: string; author?: string; crop?: boolean } = {},
 ): Promise<Buffer> {
-  const pipeline = new Bun.Image(inputBuffer, { maxPixels: MAX_IMAGE_PIXELS });
-
-  const resized = options.crop
-    ? pipeline.resize(512, 512, { fit: "fill" })
-    : pipeline.resize(512, 512, { fit: "inside" });
-
-  const webp = await resized.webp({ quality: 82 }).buffer();
+  const webp = await withBunImage(inputBuffer, (pipeline) => {
+    const resized = options.crop
+      ? pipeline.resize(512, 512, { fit: "fill" })
+      : pipeline.resize(512, 512, { fit: "inside" });
+    return resized.webp({ quality: 82 }).buffer();
+  });
   return addStickerExif(webp, {
     pack: options.pack,
     author: options.author,
@@ -255,22 +303,22 @@ export async function convertImageFormat(
   options: { width?: number; quality?: number } = {},
 ): Promise<Buffer> {
   const quality = options.quality ?? 90;
-  let pipeline = new Bun.Image(inputBuffer, { maxPixels: MAX_IMAGE_PIXELS });
-
-  if (options.width && options.width > 0 && options.width <= 4096) {
-    pipeline = pipeline.resize(options.width, options.width, {
-      fit: "inside",
-      withoutEnlargement: true,
-    });
-  }
-
-  if (format === "jpg" || format === "jpeg") {
-    return pipeline.jpeg({ quality }).buffer();
-  }
-  if (format === "webp") {
-    return pipeline.webp({ quality }).buffer();
-  }
-  return pipeline.png().buffer();
+  return withBunImage(inputBuffer, (initial) => {
+    let pipeline = initial;
+    if (options.width && options.width > 0 && options.width <= 4096) {
+      pipeline = pipeline.resize(options.width, options.width, {
+        fit: "inside",
+        withoutEnlargement: true,
+      });
+    }
+    if (format === "jpg" || format === "jpeg") {
+      return pipeline.jpeg({ quality }).buffer();
+    }
+    if (format === "webp") {
+      return pipeline.webp({ quality }).buffer();
+    }
+    return pipeline.png().buffer();
+  });
 }
 
 /**
@@ -386,9 +434,7 @@ export async function mixVisualWithAudio(
 
   const preparedVisual =
     options.visualType === "image"
-      ? await new Bun.Image(visualBuffer, { maxPixels: MAX_IMAGE_PIXELS })
-          .png()
-          .buffer()
+      ? await withBunImage(visualBuffer, (pipeline) => pipeline.png().buffer())
       : visualBuffer;
 
   await Promise.all([
