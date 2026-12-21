@@ -360,8 +360,12 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
         desc: "Bersihkan riwayat snipe di chat ini.",
       },
       {
-        flag: "<no_hp> [nomor | list | vo [nomor|list] | clear]",
-        desc: "(Khusus Admin/Owner) Snipe pesan terhapus atau view-once dari chat nomor lain.",
+        flag: "chats",
+        desc: "(Khusus Admin/Owner) Tampilkan daftar semua chat (DM, grup, status) yang punya rekaman snipe beserta nomor singkat `#1`, `#2`, dst.",
+      },
+      {
+        flag: "#<no> | <no_hp> [nomor | list | vo [nomor|list] | clear]",
+        desc: "(Khusus Admin/Owner) Snipe pesan terhapus atau view-once dari chat lain (DM/grup/status).",
       },
     ],
     examples: [
@@ -371,9 +375,11 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
       "{p}snipe vo",
       "{p}snipe vo list",
       "{p}snipe (sambil reply foto/video sekali lihat)",
+      "{p}snipe chats",
+      "{p}snipe #1 list",
+      "{p}snipe #1",
+      "{p}snipe #1 vo",
       "{p}snipe 08123456789",
-      "{p}snipe 08123456789 list",
-      "{p}snipe 08123456789 vo",
     ],
     notes: [
       "Pesan terhapus (termasuk stiker statis, animasi, dan Sound Sticker) serta media sekali lihat disimpan ke SQLite (maks 100 per kategori per chat).",

@@ -416,12 +416,98 @@ const SNIPE_SUBCOMMANDS = new Set([
   "all",
   "clear",
   "reset",
+  "chats",
+  "chat",
+  "inbox",
+  "allchats",
 ]);
+
+const GROUP_SUBJECT_TTL_MS = 5 * 60_000;
+const groupSubjectCache = new Map<
+  string,
+  { subject: string; fetchedAt: number }
+>();
 
 function stripDeviceFromJid(jid: string): string {
   const [user, server] = jid.split("@");
   if (!server) return jid;
   return `${user.split(":")[0]}@${server}`;
+}
+
+async function resolveChatDisplayName(
+  chatJid: string,
+  fallbackSenderName?: string | null,
+): Promise<string> {
+  const cleanJid = stripDeviceFromJid(chatJid);
+  if (cleanJid === "status@broadcast") {
+    return "📢 Status WhatsApp";
+  }
+
+  if (cleanJid.endsWith("@g.us")) {
+    const cached = groupSubjectCache.get(cleanJid);
+    if (cached && Date.now() - cached.fetchedAt < GROUP_SUBJECT_TTL_MS) {
+      return `👥 ${cached.subject}`;
+    }
+    try {
+      const meta = await sock.groupMetadata(cleanJid);
+      if (meta?.subject) {
+        groupSubjectCache.set(cleanJid, {
+          subject: meta.subject,
+          fetchedAt: Date.now(),
+        });
+        return `👥 ${meta.subject}`;
+      }
+    } catch {
+      // Fallback to raw group JID
+    }
+    return `👥 ${cleanJid}`;
+  }
+
+  if (cleanJid.endsWith("@lid")) {
+    try {
+      const pn = await sock.signalRepository?.lidMapping?.getPNForLID(cleanJid);
+      if (pn) {
+        const pnDigits = stripDeviceFromJid(pn).split("@")[0];
+        return fallbackSenderName
+          ? `+${pnDigits} (${fallbackSenderName})`
+          : `+${pnDigits}`;
+      }
+    } catch {
+      // Fallback to sender name or LID
+    }
+    return fallbackSenderName || cleanJid;
+  }
+
+  if (cleanJid.endsWith("@s.whatsapp.net")) {
+    const digits = cleanJid.split("@")[0];
+    return fallbackSenderName
+      ? `+${digits} (${fallbackSenderName})`
+      : `+${digits}`;
+  }
+
+  return fallbackSenderName || cleanJid;
+}
+
+async function expandTargetJids(chatJid: string): Promise<string[]> {
+  const cleanJid = stripDeviceFromJid(chatJid);
+  const jids = new Set<string>([cleanJid]);
+  if (cleanJid.endsWith("@lid")) {
+    try {
+      const pn = await sock.signalRepository?.lidMapping?.getPNForLID(cleanJid);
+      if (pn) jids.add(stripDeviceFromJid(pn));
+    } catch {
+      // Ignore LID mapping lookup error
+    }
+  } else if (cleanJid.endsWith("@s.whatsapp.net")) {
+    try {
+      const lid =
+        await sock.signalRepository?.lidMapping?.getLIDForPN(cleanJid);
+      if (lid) jids.add(stripDeviceFromJid(lid));
+    } catch {
+      // Ignore LID mapping lookup error
+    }
+  }
+  return [...jids];
 }
 
 function normalizePhoneDigits(raw: string): string | null {
@@ -437,6 +523,10 @@ function isTargetCandidate(rawArg: string, message: WAMessage): boolean {
   const trimmed = rawArg.trim();
   if (!trimmed) return false;
   if (SNIPE_SUBCOMMANDS.has(trimmed.toLowerCase())) return false;
+
+  if (/^#\d+$/.test(trimmed) || trimmed === "status@broadcast") {
+    return true;
+  }
 
   if (
     trimmed.endsWith("@s.whatsapp.net") ||
@@ -477,16 +567,42 @@ async function resolveTargetChat(
   const trimmed = rawArg.trim();
   if (!trimmed) return null;
 
+  if (/^#\d+$/.test(trimmed)) {
+    const idx = parseInt(trimmed.slice(1), 10);
+    if (!Number.isFinite(idx) || idx < 1) return null;
+    const chats = SnipeStore.listChats(50);
+    const selected = chats[idx - 1];
+    if (!selected) return null;
+    const [targetJids, displayLabel] = await Promise.all([
+      expandTargetJids(selected.chatJid),
+      resolveChatDisplayName(selected.chatJid, selected.lastSenderName),
+    ]);
+    return {
+      targetJids,
+      displayLabel,
+      cmdToken: `#${idx}`,
+    };
+  }
+
+  if (trimmed === "status@broadcast") {
+    return {
+      targetJids: ["status@broadcast"],
+      displayLabel: "📢 Status WhatsApp",
+      cmdToken: "status@broadcast",
+    };
+  }
+
   const targetJids = new Set<string>();
   const mentioned =
     message.message?.extendedTextMessage?.contextInfo?.mentionedJid;
 
   if (trimmed.endsWith("@g.us")) {
-    targetJids.add(stripDeviceFromJid(trimmed));
+    const cleanGroup = stripDeviceFromJid(trimmed);
+    targetJids.add(cleanGroup);
     return {
       targetJids: [...targetJids],
-      displayLabel: trimmed,
-      cmdToken: trimmed,
+      displayLabel: await resolveChatDisplayName(cleanGroup),
+      cmdToken: cleanGroup,
     };
   }
 
@@ -646,17 +762,64 @@ async function sendEntryList(
   });
 }
 
+async function sendChatList(
+  replyChatId: string,
+  quotedMessage: WAMessage,
+): Promise<void> {
+  const chats = SnipeStore.listChats(20);
+  const p = config.prefix[0] || ".";
+
+  if (chats.length === 0) {
+    await Messages.send(
+      replyChatId,
+      {
+        text: "> _Belum ada riwayat snipe (pesan terhapus / view-once) di chat mana pun._",
+      },
+      true,
+      { quoted: quotedMessage },
+    );
+    return;
+  }
+
+  const labels = await Promise.all(
+    chats.map((item) =>
+      resolveChatDisplayName(item.chatJid, item.lastSenderName),
+    ),
+  );
+
+  const lines = [`📋 *DAFTAR CHAT SNIPE* (${chats.length} terbaru)`, ""];
+  chats.forEach((item, idx) => {
+    const counts: string[] = [];
+    if (item.deletedCount > 0) counts.push(`${item.deletedCount} deleted`);
+    if (item.viewOnceCount > 0) counts.push(`${item.viewOnceCount} vo`);
+    const countsPart = counts.join(", ") || "0 item";
+    lines.push(
+      `*#${idx + 1}.* ${labels[idx]}`,
+      `   📦 ${countsPart} • 🕒 ${formatWibTime(item.lastCapturedAt)} WIB`,
+    );
+  });
+
+  lines.push(
+    "",
+    `> _Ketik \`${p}snipe #<no>\`, \`${p}snipe #<no> list\`, atau \`${p}snipe #<no> vo\` untuk melihat isi chat tersebut._`,
+  );
+
+  await Messages.send(replyChatId, { text: lines.join("\n") }, true, {
+    quoted: quotedMessage,
+  });
+}
+
 const SNIPE_COOLDOWN_MS = 8_000;
 const lastSnipeByChat = new Map<string, number>();
 
 export default {
   name: "snipe",
   description:
-    "Lihat pesan yang sudah dihapus di chat ini (atau chat nomor lain khusus admin/owner) serta kirim ulang media sekali lihat (view-once).",
+    "Lihat pesan yang sudah dihapus di chat ini (atau chat nomor/grup lain khusus admin/owner) serta kirim ulang media sekali lihat (view-once).",
   aliases: ["sniper", "rvo", "viewonce", "antidelete"],
   category: ["chat", "group"],
   usage:
-    "snipe [no_hp] [nomor | list | vo [nomor|list] | clear] (atau reply pesan sekali lihat)",
+    "snipe [chats | #<no> | no_hp] [nomor | list | vo [nomor|list] | clear] (atau reply pesan sekali lihat)",
   async execute(message, args, chat) {
     const now = Date.now();
     if (!chat.isAdmin) {
@@ -669,6 +832,24 @@ export default {
 
     const p = config.prefix[0] || ".";
     const rawFirstArg = args[0] || "";
+    const lowerFirstArg = rawFirstArg.toLowerCase();
+
+    if (["chats", "chat", "inbox", "allchats"].includes(lowerFirstArg)) {
+      if (!chat.isAdmin) {
+        await Messages.send(
+          chat.id,
+          {
+            text: "> _*Hanya admin/owner bot yang bisa melihat daftar semua chat snipe.*_",
+          },
+          true,
+          { quoted: message },
+        );
+        return;
+      }
+      await sendChatList(chat.id, message);
+      return;
+    }
+
     let targetJids: string[] = [chat.id];
     let targetLabel: string | undefined;
     let targetCmdToken: string | undefined;
@@ -693,7 +874,9 @@ export default {
         await Messages.send(
           chat.id,
           {
-            text: `> _Format nomor/JID tidak valid. Contoh: \`${p}snipe 08123456789\` atau \`${p}snipe 628123456789 list\`._`,
+            text: rawFirstArg.startsWith("#")
+              ? `> _Chat \`${rawFirstArg}\` tidak ditemukan. Ketik \`${p}snipe chats\` untuk melihat daftar chat yang tersedia._`
+              : `> _Format nomor/JID tidak valid. Contoh: \`${p}snipe 08123456789\` atau \`${p}snipe chats\`._`,
           },
           true,
           { quoted: message },

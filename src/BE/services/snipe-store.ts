@@ -39,6 +39,22 @@ export interface UnwrappedViewOnce {
   caption: string;
 }
 
+export interface SnipeChatSummary {
+  chatJid: string;
+  deletedCount: number;
+  viewOnceCount: number;
+  lastCapturedAt: number;
+  lastSenderName: string | null;
+}
+
+interface SnipeChatSummaryRow {
+  chat_jid: string;
+  deleted_count: number;
+  viewonce_count: number;
+  last_captured_at: number;
+  last_sender_name: string | null;
+}
+
 const MAX_ENTRIES_PER_CHAT_KIND = 100;
 const MAX_CACHED_BLOB_BYTES = 2 * 1024 * 1024;
 
@@ -527,5 +543,40 @@ export class SnipeStore {
       .query(`DELETE FROM snipe_entries WHERE chat_jid IN (${placeholders})`)
       .run(...jids);
     return res.changes;
+  }
+
+  public static listChats(limit = 20): SnipeChatSummary[] {
+    const db = getDb();
+    const safeLimit = Math.max(1, Math.min(limit, 50));
+    const rows = db
+      .query<SnipeChatSummaryRow, [number]>(
+        `SELECT
+           chat_jid,
+           SUM(CASE WHEN kind = 'deleted' THEN 1 ELSE 0 END) AS deleted_count,
+           SUM(CASE WHEN kind = 'viewonce' THEN 1 ELSE 0 END) AS viewonce_count,
+           MAX(captured_at) AS last_captured_at,
+           (
+             SELECT s2.sender_name
+             FROM snipe_entries s2
+             WHERE s2.chat_jid = snipe_entries.chat_jid
+               AND s2.sender_name IS NOT NULL
+               AND s2.sender_name != ''
+             ORDER BY s2.captured_at DESC, s2.id DESC
+             LIMIT 1
+           ) AS last_sender_name
+         FROM snipe_entries
+         GROUP BY chat_jid
+         ORDER BY last_captured_at DESC
+         LIMIT ?1`,
+      )
+      .all(safeLimit);
+
+    return rows.map((row) => ({
+      chatJid: row.chat_jid,
+      deletedCount: Number(row.deleted_count ?? 0),
+      viewOnceCount: Number(row.viewonce_count ?? 0),
+      lastCapturedAt: Number(row.last_captured_at ?? 0),
+      lastSenderName: row.last_sender_name ?? null,
+    }));
   }
 }

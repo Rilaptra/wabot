@@ -1,4 +1,5 @@
-### Highlights
-- Added `RestartNotifier` service for persistent restart and update status tracking.
-- Integrated automatic status flushing upon successful connection establishment.
-- Updated database schema with `restart_notices` table.
+### wabot v2.21.0
+
+- **New:** Added new public export `SnipeChatSummary` in src/BE/services/snipe-store.ts
+
+See `CHANGELOG.md` for full details.
