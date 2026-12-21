@@ -39,7 +39,7 @@ export interface UnwrappedViewOnce {
   caption: string;
 }
 
-const MAX_ENTRIES_PER_CHAT_KIND = 30;
+const MAX_ENTRIES_PER_CHAT_KIND = 100;
 const MAX_CACHED_BLOB_BYTES = 2 * 1024 * 1024;
 
 /**
@@ -484,7 +484,11 @@ export class SnipeStore {
          ORDER BY captured_at DESC, id DESC
          LIMIT ?${limitIdx}`,
       )
-      .all(...jids, kind, Math.max(1, Math.min(limit, 30)));
+      .all(
+        ...jids,
+        kind,
+        Math.max(1, Math.min(limit, MAX_ENTRIES_PER_CHAT_KIND)),
+      );
     return rows.map(mapRow).filter((e): e is SnipeEntry => e !== null);
   }
 

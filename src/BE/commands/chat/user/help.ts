@@ -376,7 +376,7 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
       "{p}snipe 08123456789 vo",
     ],
     notes: [
-      "Pesan terhapus (termasuk stiker statis, animasi, dan Sound Sticker) serta media sekali lihat disimpan ke SQLite (maks 30 per kategori per chat).",
+      "Pesan terhapus (termasuk stiker statis, animasi, dan Sound Sticker) serta media sekali lihat disimpan ke SQLite (maks 100 per kategori per chat).",
       "Stiker yang dihapus langsung di-cache lokal dan otomatis dikirim ulang sebagai stiker (lengkap dengan suaranya jika Sound Sticker).",
       "Mode lintas-chat (`{p}snipe <no_hp> ...`) dibatasi khusus untuk admin/owner bot dan otomatis memeriksa mapping PN/LID Baileys v7.",
     ],

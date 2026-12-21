@@ -1,4 +1,5 @@
-### Highlights
-- Added cross-chat snipe support (`.snipe <no_hp>`) restricted to admins and owners.
-- Improved Baileys v7 PN and LID mapping resolution for accurate target identification.
-- Enhanced database query helpers in `SnipeStore` to aggregate multiple chat JIDs transparently.
+### wabot v2.19.1
+
+- Modified 2 file(s) without public API additions or removals
+
+See `CHANGELOG.md` for full details.
