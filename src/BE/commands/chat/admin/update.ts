@@ -8,6 +8,7 @@ import {
 import { checkAndApplyAutoUpdate } from "../../../core/auto-updater";
 import { callMcpTool, getMcpConfig } from "../../../services/mcp-client";
 import { Messages } from "../../../services/message-store";
+import { RestartNotifier } from "../../../services/restart-notifier";
 
 const GHOST_DOWNLOAD_URL = "https://erzysh.netlify.app/api/ghost/download";
 
@@ -111,7 +112,7 @@ export default {
         { quoted: message },
       );
       const res = await checkAndApplyAutoUpdate("manual");
-      await Messages.send(
+      const statusMsg = await Messages.send(
         chat.id,
         {
           text: res.updated
@@ -121,6 +122,9 @@ export default {
         true,
         { quoted: message },
       );
+      if (res.updated) {
+        RestartNotifier.schedule(chat.id, statusMsg, "update");
+      }
       return;
     }
 

@@ -9,6 +9,7 @@ import { triggerGracefulRestart } from "../../../core/auto-updater";
 import { restartBot } from "../../../core/bot";
 import { callMcpTool, getMcpConfig } from "../../../services/mcp-client";
 import { Messages } from "../../../services/message-store";
+import { RestartNotifier } from "../../../services/restart-notifier";
 
 function buildGhostRestartPsScript(): string {
   return [
@@ -99,7 +100,7 @@ export default {
       const sync = getAuthSyncStatus();
       if (sync.enabled) {
         await flushRemoteAuthState("manual");
-        await Messages.send(
+        const statusMsg = await Messages.send(
           chat.id,
           {
             text: "🔄 *Merestart Wabot...*\nAuth state sudah di-flush. Ghost Agent akan otomatis menghidupkan ulang Wabot dalam beberapa detik.",
@@ -107,6 +108,7 @@ export default {
           true,
           { quoted: message },
         );
+        RestartNotifier.schedule(chat.id, statusMsg, "wabot");
         const triggered = triggerGracefulRestart("MANUAL_RESTART", 1200);
         if (!triggered) {
           setTimeout(() => process.exit(0), 1200);
@@ -114,12 +116,13 @@ export default {
         return;
       }
 
-      await Messages.send(
+      const statusMsg = await Messages.send(
         chat.id,
         { text: "🔄 *Menghubungkan ulang sesi WhatsApp Wabot...*" },
         true,
         { quoted: message },
       );
+      RestartNotifier.schedule(chat.id, statusMsg, "wabot");
       await restartBot();
       return;
     }
@@ -173,7 +176,7 @@ export default {
       if (getAuthSyncStatus().enabled) {
         await flushRemoteAuthState("manual");
       }
-      await Messages.send(
+      const statusMsg = await Messages.send(
         chat.id,
         {
           text:
@@ -184,9 +187,15 @@ export default {
         true,
         { quoted: message },
       );
+      const noticeId = RestartNotifier.schedule(
+        chat.id,
+        statusMsg,
+        target === "all" ? "all" : "ghost",
+      );
       try {
         await spawnLocalGhostRestart();
       } catch (err) {
+        RestartNotifier.cancel(noticeId);
         await Messages.send(
           chat.id,
           {

@@ -12,6 +12,7 @@ import {
   requestBotPairingCode,
 } from "../core/bot";
 import { Messages } from "../services/message-store";
+import { RestartNotifier } from "../services/restart-notifier";
 import { generateLog } from "../utils/logger";
 
 const MAX_RECONNECT_ATTEMPTS = 10;
@@ -208,5 +209,6 @@ export default async function connectionUpdate({
       { type: "success", eventName: "connection.update" },
       `Connection opened successfully as ${sock.user?.name || sock.user?.id || "WhatsApp Bot"}.`,
     );
+    void RestartNotifier.flushOnOpen();
   }
 }

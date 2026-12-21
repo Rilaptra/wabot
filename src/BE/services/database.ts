@@ -82,6 +82,14 @@ export function getDb(): Database {
       updated_at INTEGER NOT NULL,
       PRIMARY KEY (key_hash, model)
     );
+
+    CREATE TABLE IF NOT EXISTS restart_notices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chat_jid TEXT NOT NULL,
+      message_key_json TEXT,
+      kind TEXT NOT NULL,
+      started_at INTEGER NOT NULL
+    );
   `);
 
   // Migrasi ringan kolom blob stiker untuk snipe_entries lama

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.20.0] - 2026-12-21
+
+### ✨ Added
+
+- Added `RestartNotifier` service to track and flush bot restart, update, and connection status notifications.
+- Added `restart_notices` table to the SQLite database schema for robust persistence across reboots.
+- Integrated restart notifications into admin commands (`restart`, `update`) and connection event handlers.
+
 ## [2.19.1] - 2026-12-21
 
 ### 🔧 Changed & Fixed
