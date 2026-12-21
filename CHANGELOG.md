@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-21
+
+### 💥 Breaking Changes
+
+- Deleted source/public module: src/BE/core/snipe-sync.ts.
+- Deleted source/public module: src/standby.ts.
+- Removed or renamed public export `EncryptedSnipeSnapshot` in src/BE/core/snipe-sync.ts.
+- Removed or renamed public export `exportEncryptedSnipeSnapshot` in src/BE/core/snipe-sync.ts.
+- Removed or renamed public export `importEncryptedSnipeSnapshot` in src/BE/core/snipe-sync.ts.
+- Removed or renamed public export `pullRemoteSnipeEntries` in src/BE/core/snipe-sync.ts.
+- Removed or renamed public export `markSnipeDirty` in src/BE/core/snipe-sync.ts.
+- Removed or renamed public export `flushRemoteSnipeEntries` in src/BE/core/snipe-sync.ts.
+
 ## [2.22.0] - 2026-12-21
 
 ### ✨ Added

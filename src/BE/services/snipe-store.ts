@@ -5,7 +5,6 @@ import {
   type WAMessage,
   type proto,
 } from "@whiskeysockets/baileys";
-import { markSnipeDirty } from "../core/snipe-sync";
 import { getDb } from "./database";
 import { generateLog } from "../utils/logger";
 
@@ -367,7 +366,6 @@ export class SnipeStore {
         payload,
       );
       this.pruneChat(chatJid, kind);
-      markSnipeDirty();
     } catch (error) {
       generateLog(
         { type: "error", system: "SnipeStore" },
