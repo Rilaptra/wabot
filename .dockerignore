@@ -1,0 +1,10 @@
+.git
+node_modules
+.env
+.env.*
+wabot.sqlite
+wabot.sqlite-*
+baileys.log
+debug_inspect
+.rship
+*.log

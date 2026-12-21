@@ -1,5 +1,4 @@
-### wabot v2.21.0
-
-- **New:** Added new public export `SnipeChatSummary` in src/BE/services/snipe-store.ts
-
-See `CHANGELOG.md` for full details.
+### Highlights
+- Added remote snipe entry synchronization for persistent store tracking across restarts.
+- Introduced new standby mode capabilities.
+- Added native Docker support for containerized deployments.

@@ -8,6 +8,10 @@ import {
   pullRemoteBotConfig,
   setOnFencedOut,
 } from "./BE/core/auth-sync";
+import {
+  flushRemoteSnipeEntries,
+  pullRemoteSnipeEntries,
+} from "./BE/core/snipe-sync";
 import { startAutoUpdater, stopAutoUpdater } from "./BE/core/auto-updater";
 import { connectToWhatsApp } from "./BE/core/bot";
 import { loadConfig } from "./BE/core/config";
@@ -51,6 +55,7 @@ async function main() {
 
   progressBar(1, 3, timestamp, { title: "Syncing Auth & Connecting WhatsApp" });
   await pullRemoteAuthState();
+  await pullRemoteSnipeEntries();
   await pullRemoteBotConfig();
   await pullRemoteBotEnv();
   const botInstance = await connectToWhatsApp();
@@ -68,6 +73,7 @@ async function main() {
     );
     try {
       stopAutoUpdater();
+      await flushRemoteSnipeEntries("shutdown");
       await flushRemoteAuthState("shutdown");
       await server.stop();
       const activeSock = Server.botInstance ?? botInstance;
