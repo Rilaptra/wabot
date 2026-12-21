@@ -276,6 +276,11 @@ function mapRow(row: SnipeDbRow): SnipeEntry | null {
   }
 }
 
+function normalizeChatJids(chatJid: string | string[]): string[] {
+  const list = Array.isArray(chatJid) ? chatJid : [chatJid];
+  return [...new Set(list.map((j) => j.trim()).filter(Boolean))];
+}
+
 export class SnipeStore {
   private static pruneChat(chatJid: string, kind: SnipeKind): void {
     try {
@@ -439,61 +444,84 @@ export class SnipeStore {
   }
 
   public static getEntry(
-    chatJid: string,
+    chatJid: string | string[],
     kind: SnipeKind,
     index1Based = 1,
   ): SnipeEntry | null {
+    const jids = normalizeChatJids(chatJid);
+    if (jids.length === 0) return null;
     const offset = Math.max(0, index1Based - 1);
+    const placeholders = jids.map((_, i) => `?${i + 1}`).join(", ");
+    const kindIdx = jids.length + 1;
+    const offsetIdx = jids.length + 2;
     const db = getDb();
     const row = db
-      .query<SnipeDbRow, [string, string, number]>(
+      .query<SnipeDbRow, (string | number)[]>(
         `SELECT * FROM snipe_entries
-         WHERE chat_jid = ?1 AND kind = ?2
+         WHERE chat_jid IN (${placeholders}) AND kind = ?${kindIdx}
          ORDER BY captured_at DESC, id DESC
-         LIMIT 1 OFFSET ?3`,
+         LIMIT 1 OFFSET ?${offsetIdx}`,
       )
-      .get(chatJid, kind, offset);
+      .get(...jids, kind, offset);
     return row ? mapRow(row) : null;
   }
 
   public static listEntries(
-    chatJid: string,
+    chatJid: string | string[],
     kind: SnipeKind,
     limit = 10,
   ): SnipeEntry[] {
+    const jids = normalizeChatJids(chatJid);
+    if (jids.length === 0) return [];
+    const placeholders = jids.map((_, i) => `?${i + 1}`).join(", ");
+    const kindIdx = jids.length + 1;
+    const limitIdx = jids.length + 2;
     const db = getDb();
     const rows = db
-      .query<SnipeDbRow, [string, string, number]>(
+      .query<SnipeDbRow, (string | number)[]>(
         `SELECT * FROM snipe_entries
-         WHERE chat_jid = ?1 AND kind = ?2
+         WHERE chat_jid IN (${placeholders}) AND kind = ?${kindIdx}
          ORDER BY captured_at DESC, id DESC
-         LIMIT ?3`,
+         LIMIT ?${limitIdx}`,
       )
-      .all(chatJid, kind, Math.max(1, Math.min(limit, 30)));
+      .all(...jids, kind, Math.max(1, Math.min(limit, 30)));
     return rows.map(mapRow).filter((e): e is SnipeEntry => e !== null);
   }
 
-  public static count(chatJid: string, kind: SnipeKind): number {
+  public static count(chatJid: string | string[], kind: SnipeKind): number {
+    const jids = normalizeChatJids(chatJid);
+    if (jids.length === 0) return 0;
+    const placeholders = jids.map((_, i) => `?${i + 1}`).join(", ");
+    const kindIdx = jids.length + 1;
     const db = getDb();
     const row = db
-      .query<{ total: number }, [string, string]>(
-        "SELECT COUNT(*) as total FROM snipe_entries WHERE chat_jid = ?1 AND kind = ?2",
+      .query<{ total: number }, string[]>(
+        `SELECT COUNT(*) as total FROM snipe_entries WHERE chat_jid IN (${placeholders}) AND kind = ?${kindIdx}`,
       )
-      .get(chatJid, kind);
+      .get(...jids, kind);
     return row?.total ?? 0;
   }
 
-  public static clearChat(chatJid: string, kind?: SnipeKind): number {
+  public static clearChat(
+    chatJid: string | string[],
+    kind?: SnipeKind,
+  ): number {
+    const jids = normalizeChatJids(chatJid);
+    if (jids.length === 0) return 0;
+    const placeholders = jids.map((_, i) => `?${i + 1}`).join(", ");
     const db = getDb();
     if (kind) {
+      const kindIdx = jids.length + 1;
       const res = db
-        .query("DELETE FROM snipe_entries WHERE chat_jid = ?1 AND kind = ?2")
-        .run(chatJid, kind);
+        .query(
+          `DELETE FROM snipe_entries WHERE chat_jid IN (${placeholders}) AND kind = ?${kindIdx}`,
+        )
+        .run(...jids, kind);
       return res.changes;
     }
     const res = db
-      .query("DELETE FROM snipe_entries WHERE chat_jid = ?1")
-      .run(chatJid);
+      .query(`DELETE FROM snipe_entries WHERE chat_jid IN (${placeholders})`)
+      .run(...jids);
     return res.changes;
   }
 }

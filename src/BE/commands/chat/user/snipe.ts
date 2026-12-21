@@ -119,6 +119,7 @@ async function sendSnipedEntry(
   index: number,
   total: number,
   quotedMessage: WAMessage,
+  targetLabel?: string,
 ): Promise<void> {
   const { label: senderLabel, mention } = formatSender(
     entry.senderJid,
@@ -130,12 +131,14 @@ async function sendSnipedEntry(
   const headerLines = isViewOnce
     ? [
         `👁️ *SNIPE SEKALI LIHAT* (#${index}/${total})`,
+        ...(targetLabel ? [`💬 *Chat Target:* ${targetLabel}`] : []),
         `👤 *Pengirim:* ${senderLabel}`,
         `🕒 *Dikirim:* ${formatWibTime(entry.originalTimestamp ?? entry.capturedAt)} WIB`,
         `📦 *Tipe:* ${MEDIA_LABELS[entry.mediaType]}`,
       ]
     : [
         `🎯 *SNIPE PESAN TERHAPUS* (#${index}/${total})`,
+        ...(targetLabel ? [`💬 *Chat Target:* ${targetLabel}`] : []),
         `👤 *Pengirim:* ${senderLabel}`,
         `🕒 *Dikirim:* ${formatWibTime(entry.originalTimestamp)} WIB`,
         `🗑️ *Dihapus:* ${formatWibTime(entry.capturedAt)} WIB`,
@@ -404,22 +407,203 @@ async function sendSnipedEntry(
   );
 }
 
+const SNIPE_SUBCOMMANDS = new Set([
+  "vo",
+  "viewonce",
+  "1x",
+  "rvo",
+  "list",
+  "all",
+  "clear",
+  "reset",
+]);
+
+function stripDeviceFromJid(jid: string): string {
+  const [user, server] = jid.split("@");
+  if (!server) return jid;
+  return `${user.split(":")[0]}@${server}`;
+}
+
+function normalizePhoneDigits(raw: string): string | null {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 8 || digits.length > 15) return null;
+  if (digits.startsWith("0")) {
+    return `62${digits.slice(1)}`;
+  }
+  return digits;
+}
+
+function isTargetCandidate(rawArg: string, message: WAMessage): boolean {
+  const trimmed = rawArg.trim();
+  if (!trimmed) return false;
+  if (SNIPE_SUBCOMMANDS.has(trimmed.toLowerCase())) return false;
+
+  if (
+    trimmed.endsWith("@s.whatsapp.net") ||
+    trimmed.endsWith("@lid") ||
+    trimmed.endsWith("@g.us")
+  ) {
+    return true;
+  }
+
+  if (/^@\d{6,}$/.test(trimmed)) {
+    return true;
+  }
+
+  if (
+    /^[+]?\d[\d\-().]{6,}$/.test(trimmed) &&
+    normalizePhoneDigits(trimmed) !== null
+  ) {
+    return true;
+  }
+
+  const mentioned =
+    message.message?.extendedTextMessage?.contextInfo?.mentionedJid;
+  if (trimmed.startsWith("@") && mentioned && mentioned.length > 0) {
+    return true;
+  }
+
+  return false;
+}
+
+async function resolveTargetChat(
+  rawArg: string,
+  message: WAMessage,
+): Promise<{
+  targetJids: string[];
+  displayLabel: string;
+  cmdToken: string;
+} | null> {
+  const trimmed = rawArg.trim();
+  if (!trimmed) return null;
+
+  const targetJids = new Set<string>();
+  const mentioned =
+    message.message?.extendedTextMessage?.contextInfo?.mentionedJid;
+
+  if (trimmed.endsWith("@g.us")) {
+    targetJids.add(stripDeviceFromJid(trimmed));
+    return {
+      targetJids: [...targetJids],
+      displayLabel: trimmed,
+      cmdToken: trimmed,
+    };
+  }
+
+  if (trimmed.endsWith("@lid")) {
+    const lid = stripDeviceFromJid(trimmed);
+    targetJids.add(lid);
+    try {
+      const pn = await sock.signalRepository?.lidMapping?.getPNForLID(lid);
+      if (pn) {
+        const cleanPn = stripDeviceFromJid(pn);
+        targetJids.add(cleanPn);
+        const pnDigits = cleanPn.split("@")[0];
+        return {
+          targetJids: [...targetJids],
+          displayLabel: `+${pnDigits}`,
+          cmdToken: pnDigits,
+        };
+      }
+    } catch {
+      // Ignore LID mapping lookup error
+    }
+    return {
+      targetJids: [...targetJids],
+      displayLabel: lid,
+      cmdToken: lid,
+    };
+  }
+
+  if (trimmed.startsWith("@") && mentioned && mentioned.length > 0) {
+    const firstMention = stripDeviceFromJid(mentioned[0]);
+    if (firstMention.endsWith("@lid")) {
+      targetJids.add(firstMention);
+      try {
+        const pn =
+          await sock.signalRepository?.lidMapping?.getPNForLID(firstMention);
+        if (pn) {
+          const cleanPn = stripDeviceFromJid(pn);
+          targetJids.add(cleanPn);
+          const pnDigits = cleanPn.split("@")[0];
+          return {
+            targetJids: [...targetJids],
+            displayLabel: `+${pnDigits}`,
+            cmdToken: pnDigits,
+          };
+        }
+      } catch {
+        // Ignore LID mapping lookup error
+      }
+      return {
+        targetJids: [...targetJids],
+        displayLabel: firstMention,
+        cmdToken: firstMention,
+      };
+    }
+    if (firstMention.endsWith("@s.whatsapp.net")) {
+      const digits = firstMention.split("@")[0];
+      targetJids.add(firstMention);
+      try {
+        const lid =
+          await sock.signalRepository?.lidMapping?.getLIDForPN(firstMention);
+        if (lid) targetJids.add(stripDeviceFromJid(lid));
+      } catch {
+        // Ignore LID mapping lookup error
+      }
+      return {
+        targetJids: [...targetJids],
+        displayLabel: `+${digits}`,
+        cmdToken: digits,
+      };
+    }
+  }
+
+  const rawNumberPart = trimmed.endsWith("@s.whatsapp.net")
+    ? trimmed.split("@")[0]
+    : trimmed;
+  const digits = normalizePhoneDigits(rawNumberPart);
+  if (!digits) return null;
+
+  const pnJid = `${digits}@s.whatsapp.net`;
+  targetJids.add(pnJid);
+  try {
+    const lid = await sock.signalRepository?.lidMapping?.getLIDForPN(pnJid);
+    if (lid) targetJids.add(stripDeviceFromJid(lid));
+  } catch {
+    // Ignore LID mapping lookup error
+  }
+
+  return {
+    targetJids: [...targetJids],
+    displayLabel: `+${digits}`,
+    cmdToken: digits,
+  };
+}
+
 async function sendEntryList(
-  chatId: string,
+  replyChatId: string,
+  targetJids: string[],
   kind: SnipeKind,
   quotedMessage: WAMessage,
+  targetLabel?: string,
+  targetCmdToken?: string,
 ): Promise<void> {
-  const entries = SnipeStore.listEntries(chatId, kind, 10);
+  const entries = SnipeStore.listEntries(targetJids, kind, 10);
   const p = config.prefix[0] || ".";
+  const scopeLabel = targetLabel ? `di chat ${targetLabel}` : "di chat ini";
+  const cmdPrefix = targetCmdToken
+    ? `${p}snipe ${targetCmdToken}`
+    : `${p}snipe`;
 
   if (entries.length === 0) {
     await Messages.send(
-      chatId,
+      replyChatId,
       {
         text:
           kind === "viewonce"
-            ? "> _Belum ada media sekali lihat yang terekam di chat ini._"
-            : "> _Belum ada pesan terhapus yang terekam di chat ini._",
+            ? `> _Belum ada media sekali lihat yang terekam ${scopeLabel}._`
+            : `> _Belum ada pesan terhapus yang terekam ${scopeLabel}._`,
       },
       true,
       { quoted: quotedMessage },
@@ -432,6 +616,7 @@ async function sendEntryList(
     kind === "viewonce"
       ? `👁️ *DAFTAR MEDIA SEKALI LIHAT* (${entries.length} terbaru)`
       : `🎯 *DAFTAR PESAN TERHAPUS* (${entries.length} terbaru)`,
+    ...(targetLabel ? [`💬 *Chat Target:* ${targetLabel}`] : []),
     "",
   ];
 
@@ -452,11 +637,11 @@ async function sendEntryList(
   lines.push(
     "",
     kind === "viewonce"
-      ? `> _Ketik \`${p}snipe vo <nomor>\` untuk mengirim ulang media._`
-      : `> _Ketik \`${p}snipe <nomor>\` untuk melihat/mengirim ulang pesan._`,
+      ? `> _Ketik \`${cmdPrefix} vo <nomor>\` untuk mengirim ulang media._`
+      : `> _Ketik \`${cmdPrefix} <nomor>\` untuk melihat/mengirim ulang pesan._`,
   );
 
-  await Messages.send(chatId, { text: lines.join("\n"), mentions }, true, {
+  await Messages.send(replyChatId, { text: lines.join("\n"), mentions }, true, {
     quoted: quotedMessage,
   });
 }
@@ -467,26 +652,74 @@ const lastSnipeByChat = new Map<string, number>();
 export default {
   name: "snipe",
   description:
-    "Lihat pesan yang sudah dihapus di chat ini atau kirim ulang media sekali lihat (view-once).",
+    "Lihat pesan yang sudah dihapus di chat ini (atau chat nomor lain khusus admin/owner) serta kirim ulang media sekali lihat (view-once).",
   aliases: ["sniper", "rvo", "viewonce", "antidelete"],
   category: ["chat", "group"],
   usage:
-    "snipe [nomor | list | vo [nomor|list] | clear] (atau reply pesan sekali lihat)",
+    "snipe [no_hp] [nomor | list | vo [nomor|list] | clear] (atau reply pesan sekali lihat)",
   async execute(message, args, chat) {
     const now = Date.now();
-    const lastUsedAt = lastSnipeByChat.get(chat.id) ?? 0;
-    if (now - lastUsedAt < SNIPE_COOLDOWN_MS) {
-      return;
+    if (!chat.isAdmin) {
+      const lastUsedAt = lastSnipeByChat.get(chat.id) ?? 0;
+      if (now - lastUsedAt < SNIPE_COOLDOWN_MS) {
+        return;
+      }
+      lastSnipeByChat.set(chat.id, now);
     }
-    lastSnipeByChat.set(chat.id, now);
 
     const p = config.prefix[0] || ".";
-    const firstArg = (args[0] || "").toLowerCase();
-    const secondArg = (args[1] || "").toLowerCase();
+    const rawFirstArg = args[0] || "";
+    let targetJids: string[] = [chat.id];
+    let targetLabel: string | undefined;
+    let targetCmdToken: string | undefined;
+    let effectiveArgs = args;
+    let isCrossChat = false;
+
+    if (rawFirstArg && isTargetCandidate(rawFirstArg, message)) {
+      if (!chat.isAdmin) {
+        await Messages.send(
+          chat.id,
+          {
+            text: "> _*Hanya admin/owner bot yang bisa menggunakan snipe untuk chat lain.*_",
+          },
+          true,
+          { quoted: message },
+        );
+        return;
+      }
+
+      const resolved = await resolveTargetChat(rawFirstArg, message);
+      if (!resolved) {
+        await Messages.send(
+          chat.id,
+          {
+            text: `> _Format nomor/JID tidak valid. Contoh: \`${p}snipe 08123456789\` atau \`${p}snipe 628123456789 list\`._`,
+          },
+          true,
+          { quoted: message },
+        );
+        return;
+      }
+
+      targetJids = resolved.targetJids;
+      targetLabel = resolved.displayLabel;
+      targetCmdToken = resolved.cmdToken;
+      effectiveArgs = args.slice(1);
+      isCrossChat = true;
+    }
+
+    const scopeLabel = targetLabel ? `di chat ${targetLabel}` : "di chat ini";
+    const cmdPrefix = targetCmdToken
+      ? `${p}snipe ${targetCmdToken}`
+      : `${p}snipe`;
+
+    const firstArg = (effectiveArgs[0] || "").toLowerCase();
+    const secondArg = (effectiveArgs[1] || "").toLowerCase();
 
     // 1. Jika user me-reply langsung pesan sekali lihat (view-once)
     const ctx = message.message?.extendedTextMessage?.contextInfo;
     if (
+      !isCrossChat &&
       ctx?.quotedMessage &&
       (!firstArg || ["vo", "viewonce", "1x", "rvo"].includes(firstArg))
     ) {
@@ -551,7 +784,7 @@ export default {
       }
     }
 
-    // 2. Bersihkan riwayat snipe di chat ini
+    // 2. Bersihkan riwayat snipe
     if (firstArg === "clear" || firstArg === "reset") {
       const targetKind: SnipeKind | undefined = [
         "vo",
@@ -562,11 +795,11 @@ export default {
         : secondArg === "deleted"
           ? "deleted"
           : undefined;
-      const removed = SnipeStore.clearChat(chat.id, targetKind);
+      const removed = SnipeStore.clearChat(targetJids, targetKind);
       await Messages.send(
         chat.id,
         {
-          text: `> _Riwayat snipe${targetKind ? ` (${targetKind})` : ""} di chat ini dibersihkan (${removed} item dihapus)._`,
+          text: `> _Riwayat snipe${targetKind ? ` (${targetKind})` : ""} ${scopeLabel} dibersihkan (${removed} item dihapus)._`,
         },
         true,
         { quoted: message },
@@ -574,18 +807,25 @@ export default {
       return;
     }
 
-    // 3. Mode View-Once (.snipe vo [nomor|list])
+    // 3. Mode View-Once (.snipe [no_hp] vo [nomor|list])
     if (["vo", "viewonce", "1x", "rvo"].includes(firstArg)) {
       if (secondArg === "list" || secondArg === "all") {
-        await sendEntryList(chat.id, "viewonce", message);
+        await sendEntryList(
+          chat.id,
+          targetJids,
+          "viewonce",
+          message,
+          targetLabel,
+          targetCmdToken,
+        );
         return;
       }
 
       const idx = /^\d+$/.test(secondArg)
         ? Math.max(1, parseInt(secondArg, 10))
         : 1;
-      const total = SnipeStore.count(chat.id, "viewonce");
-      const entry = SnipeStore.getEntry(chat.id, "viewonce", idx);
+      const total = SnipeStore.count(targetJids, "viewonce");
+      const entry = SnipeStore.getEntry(targetJids, "viewonce", idx);
 
       if (!entry) {
         await Messages.send(
@@ -593,8 +833,10 @@ export default {
           {
             text:
               total > 0
-                ? `> _Hanya ada ${total} media sekali lihat terekam di chat ini. Coba \`${p}snipe vo 1\` sampai \`${p}snipe vo ${total}\`._`
-                : `> _Belum ada media sekali lihat yang terekam di chat ini. Kamu juga bisa langsung reply media sekali lihat lalu ketik \`${p}snipe\`._`,
+                ? `> _Hanya ada ${total} media sekali lihat terekam ${scopeLabel}. Coba \`${cmdPrefix} vo 1\` sampai \`${cmdPrefix} vo ${total}\`._`
+                : isCrossChat
+                  ? `> _Belum ada media sekali lihat yang terekam ${scopeLabel}._`
+                  : `> _Belum ada media sekali lihat yang terekam ${scopeLabel}. Kamu juga bisa langsung reply media sekali lihat lalu ketik \`${p}snipe\`._`,
           },
           true,
           { quoted: message },
@@ -602,36 +844,43 @@ export default {
         return;
       }
 
-      await sendSnipedEntry(chat.id, entry, idx, total, message);
+      await sendSnipedEntry(chat.id, entry, idx, total, message, targetLabel);
       return;
     }
 
-    // 4. Mode Daftar Pesan Dihapus (.snipe list)
+    // 4. Mode Daftar Pesan Dihapus (.snipe [no_hp] list)
     if (firstArg === "list" || firstArg === "all") {
-      await sendEntryList(chat.id, "deleted", message);
+      await sendEntryList(
+        chat.id,
+        targetJids,
+        "deleted",
+        message,
+        targetLabel,
+        targetCmdToken,
+      );
       return;
     }
 
-    // 5. Default: Mode Pesan Dihapus (.snipe [nomor])
+    // 5. Default: Mode Pesan Dihapus (.snipe [no_hp] [nomor])
     const idx = /^\d+$/.test(firstArg)
       ? Math.max(1, parseInt(firstArg, 10))
       : 1;
-    const totalDeleted = SnipeStore.count(chat.id, "deleted");
-    const entry = SnipeStore.getEntry(chat.id, "deleted", idx);
+    const totalDeleted = SnipeStore.count(targetJids, "deleted");
+    const entry = SnipeStore.getEntry(targetJids, "deleted", idx);
 
     if (!entry) {
-      const totalVo = SnipeStore.count(chat.id, "viewonce");
+      const totalVo = SnipeStore.count(targetJids, "viewonce");
       const voHint =
         totalVo > 0
-          ? `\n> _💡 Ada *${totalVo}* media sekali lihat tersimpan — ketik \`${p}snipe vo\` untuk mengirim ulang._`
+          ? `\n> _💡 Ada *${totalVo}* media sekali lihat tersimpan — ketik \`${cmdPrefix} vo\` untuk mengirim ulang._`
           : "";
       await Messages.send(
         chat.id,
         {
           text:
             totalDeleted > 0
-              ? `> _Hanya ada ${totalDeleted} pesan terhapus terekam di chat ini. Coba \`${p}snipe 1\` sampai \`${p}snipe ${totalDeleted}\`._`
-              : `> _Belum ada pesan yang dihapus di chat ini sejak bot aktif._${voHint}`,
+              ? `> _Hanya ada ${totalDeleted} pesan terhapus terekam ${scopeLabel}. Coba \`${cmdPrefix} 1\` sampai \`${cmdPrefix} ${totalDeleted}\`._`
+              : `> _Belum ada pesan yang dihapus ${scopeLabel} sejak bot aktif._${voHint}`,
         },
         true,
         { quoted: message },
@@ -639,6 +888,13 @@ export default {
       return;
     }
 
-    await sendSnipedEntry(chat.id, entry, idx, totalDeleted, message);
+    await sendSnipedEntry(
+      chat.id,
+      entry,
+      idx,
+      totalDeleted,
+      message,
+      targetLabel,
+    );
   },
 } as MessageCommands;

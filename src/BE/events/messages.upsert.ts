@@ -235,6 +235,7 @@ async function handleSingleMessage(
   } = await resolveSenderIds(m);
 
   const isAdmin = await checkIsAdmin(m, senderCandidates, rawPrimary, admins);
+  chat.isAdmin = isAdmin;
 
   if (command.isAdminCommand && !isAdmin) {
     await Messages.send(chat.id, {

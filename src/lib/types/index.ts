@@ -81,6 +81,7 @@ export interface Chat {
   isUser?: boolean;
   isBroadcast?: boolean;
   isStatus: boolean;
+  isAdmin?: boolean;
 }
 
 export interface CommandOptionHelp {

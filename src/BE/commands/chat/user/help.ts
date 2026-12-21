@@ -359,6 +359,10 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
         flag: "clear [deleted|vo]",
         desc: "Bersihkan riwayat snipe di chat ini.",
       },
+      {
+        flag: "<no_hp> [nomor | list | vo [nomor|list] | clear]",
+        desc: "(Khusus Admin/Owner) Snipe pesan terhapus atau view-once dari chat nomor lain.",
+      },
     ],
     examples: [
       "{p}snipe",
@@ -367,10 +371,14 @@ const COMMAND_GUIDES: Record<string, CommandGuide> = {
       "{p}snipe vo",
       "{p}snipe vo list",
       "{p}snipe (sambil reply foto/video sekali lihat)",
+      "{p}snipe 08123456789",
+      "{p}snipe 08123456789 list",
+      "{p}snipe 08123456789 vo",
     ],
     notes: [
       "Pesan terhapus (termasuk stiker statis, animasi, dan Sound Sticker) serta media sekali lihat disimpan ke SQLite (maks 30 per kategori per chat).",
       "Stiker yang dihapus langsung di-cache lokal dan otomatis dikirim ulang sebagai stiker (lengkap dengan suaranya jika Sound Sticker).",
+      "Mode lintas-chat (`{p}snipe <no_hp> ...`) dibatasi khusus untuk admin/owner bot dan otomatis memeriksa mapping PN/LID Baileys v7.",
     ],
   },
   erzysh: {
