@@ -14,6 +14,11 @@ import {
 import { generateLog, getRecentLogs, onLog } from "../utils/logger";
 import { getCommandStats, getDbStats } from "../services/database";
 import { getPoolStatus } from "../services/gemini-router";
+import {
+  listChats,
+  readChatMessages,
+  searchMessages,
+} from "../services/chat-query";
 import { Messages } from "../services/message-store";
 import { flushRemoteAuthState, getAuthSyncStatus } from "./auth-sync";
 import { getAutoUpdaterStatus } from "./auto-updater";
@@ -454,6 +459,94 @@ export class Server {
                   error instanceof Error
                     ? error.message
                     : "Gagal mengirim pesan",
+              },
+              500,
+            );
+          }
+        }
+
+        if (pathname === "/api/bot/chats" && req.method === "POST") {
+          try {
+            const body = (await req.json().catch(() => ({}))) as {
+              query?: string;
+              limit?: number;
+            };
+            const data = await listChats(body);
+            return json({ success: true, data });
+          } catch (error) {
+            return json(
+              {
+                success: false,
+                message:
+                  error instanceof Error
+                    ? error.message
+                    : "Gagal mengambil daftar chat",
+              },
+              500,
+            );
+          }
+        }
+
+        if (pathname === "/api/bot/chats/messages" && req.method === "POST") {
+          try {
+            const body = (await req.json()) as {
+              chat?: string;
+              limit?: number;
+              beforeTimestamp?: number;
+            };
+            if (!body.chat || !body.chat.trim()) {
+              return json(
+                { success: false, message: "Field 'chat' wajib diisi." },
+                400,
+              );
+            }
+            const data = await readChatMessages({
+              chat: body.chat,
+              limit: body.limit,
+              beforeTimestamp: body.beforeTimestamp,
+            });
+            return json({ success: true, data });
+          } catch (error) {
+            return json(
+              {
+                success: false,
+                message:
+                  error instanceof Error
+                    ? error.message
+                    : "Gagal membaca riwayat chat",
+              },
+              500,
+            );
+          }
+        }
+
+        if (pathname === "/api/bot/messages/search" && req.method === "POST") {
+          try {
+            const body = (await req.json()) as {
+              query?: string;
+              chat?: string;
+              limit?: number;
+            };
+            if (!body.query || !body.query.trim()) {
+              return json(
+                { success: false, message: "Field 'query' wajib diisi." },
+                400,
+              );
+            }
+            const data = await searchMessages({
+              query: body.query,
+              chat: body.chat,
+              limit: body.limit,
+            });
+            return json({ success: true, data });
+          } catch (error) {
+            return json(
+              {
+                success: false,
+                message:
+                  error instanceof Error
+                    ? error.message
+                    : "Gagal mencari pesan",
               },
               500,
             );

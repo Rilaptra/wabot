@@ -1,2 +1,3 @@
 ### Highlights
-- **Robustness**: Extended remote authentication sync/flush timeouts from 10s to 25s in `src/BE/core/auth-sync.ts` to improve reliability in high-latency network environments.
+- **New Chat Query APIs**: Introduced endpoints to list chats, fetch chat message history, and perform full message searches.
+- **Backend Improvements**: Added the `chat-query` service layer for efficient retrieval of conversation and message data.
