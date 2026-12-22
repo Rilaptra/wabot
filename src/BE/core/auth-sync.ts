@@ -182,7 +182,7 @@ export async function pullRemoteAuthState(): Promise<boolean> {
         "x-ghost-secret": cfg.bridgeSecret,
         "x-wabot-device-id": cfg.deviceId,
       },
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(25_000),
     });
 
     if (res.status === 404) {
@@ -323,7 +323,7 @@ export async function flushRemoteAuthState(
         reason,
         snapshot,
       }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(25_000),
     });
 
     if (res.status === 409) {

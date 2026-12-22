@@ -1,6 +1,2 @@
-### wabot v3.0.0
-
-- **Breaking:** Deleted source/public module: src/BE/core/snipe-sync.ts
-- **Breaking:** Deleted source/public module: src/standby.ts
-
-See `CHANGELOG.md` for full details.
+### Highlights
+- **Robustness**: Extended remote authentication sync/flush timeouts from 10s to 25s in `src/BE/core/auth-sync.ts` to improve reliability in high-latency network environments.
