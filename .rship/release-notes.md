@@ -1,3 +1,3 @@
 ### Highlights
-- **New Chat Query APIs**: Introduced endpoints to list chats, fetch chat message history, and perform full message searches.
-- **Backend Improvements**: Added the `chat-query` service layer for efficient retrieval of conversation and message data.
+- **Media Retrieval API**: Introduced a new `/api/bot/messages/media` POST endpoint and `getMessageMedia` service.
+- **Image Compression**: Automatically compresses oversized images using bundled FFmpeg to fit relay size limits.

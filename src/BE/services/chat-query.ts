@@ -1,11 +1,18 @@
 import {
   BufferJSON,
+  downloadMediaMessage,
   extractMessageContent,
   type WAMessage,
 } from "@whiskeysockets/baileys";
 import { sock } from "../core/bot";
 import { getDb } from "./database";
-import { extractMessageSummary } from "./snipe-store";
+import { getFfmpegBin } from "./ffmpeg-manager";
+import { Messages } from "./message-store";
+import {
+  extractMessageSummary,
+  extractStickerFromMessage,
+  unwrapViewOnceMessage,
+} from "./snipe-store";
 
 interface RawChatRow {
   remote_jid: string;
@@ -490,5 +497,201 @@ export async function searchMessages(params: {
     query,
     totalReturned: matches.length,
     matches,
+  };
+}
+
+export interface MessageMediaResult {
+  found: boolean;
+  messageId: string;
+  mediaType?: string;
+  mimeType?: string;
+  caption?: string;
+  base64?: string;
+  sizeBytes?: number;
+  error?: string;
+}
+
+const MAX_RAW_IMAGE_BYTES = 650 * 1024;
+const HARD_MAX_IMAGE_BYTES = 720 * 1024;
+
+async function compressImageToJpeg(input: Buffer): Promise<Buffer | null> {
+  try {
+    const ffmpegBin = await getFfmpegBin();
+    const proc = Bun.spawn(
+      [
+        ffmpegBin,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        "pipe:0",
+        "-vf",
+        "scale='min(1280,iw)':-2",
+        "-vframes",
+        "1",
+        "-q:v",
+        "6",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "pipe:1",
+      ],
+      {
+        stdin: new Blob([input]),
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+
+    const [stdoutBuf, code] = await Promise.all([
+      new Response(proc.stdout).arrayBuffer(),
+      proc.exited,
+    ]);
+    if (code === 0 && stdoutBuf.byteLength > 0) {
+      return Buffer.from(stdoutBuf);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getMessageMedia(
+  messageId: string,
+): Promise<MessageMediaResult> {
+  const id = (messageId || "").trim();
+  if (!id) {
+    return { found: false, messageId: "", error: "messageId wajib diisi." };
+  }
+
+  let msg: WAMessage | null | undefined = await Messages.get(id);
+  let cachedBlob: Buffer | null = null;
+
+  if (!msg) {
+    const row = getDb()
+      .query<{ payload: string; media_blob: Uint8Array | null }, [string]>(
+        "SELECT payload, media_blob FROM snipe_entries WHERE message_id = ?1 ORDER BY captured_at DESC LIMIT 1",
+      )
+      .get(id);
+    if (row) {
+      msg = parsePayload(row.payload);
+      if (row.media_blob) {
+        cachedBlob = Buffer.from(row.media_blob);
+      }
+    }
+  }
+
+  if (!msg?.message) {
+    return {
+      found: false,
+      messageId: id,
+      error: "Pesan tidak ditemukan di SQLite lokal Wabot.",
+    };
+  }
+
+  let targetMsg: WAMessage | null = null;
+  let mediaType = "other";
+  let mimeType = "image/jpeg";
+  let caption = "";
+
+  const vo = unwrapViewOnceMessage(msg.message);
+  if (vo && vo.mediaType === "image") {
+    targetMsg = { ...msg, message: vo.innerMessage };
+    mediaType = "image";
+    mimeType = vo.innerMessage.imageMessage?.mimetype || "image/jpeg";
+    caption = vo.caption || "";
+  } else {
+    const stickerInfo = extractStickerFromMessage(msg);
+    if (stickerInfo) {
+      targetMsg = stickerInfo.wrapped;
+      mediaType = "sticker";
+      mimeType = stickerInfo.sticker.mimetype || "image/webp";
+    } else {
+      const content = extractMessageContent(msg.message);
+      if (content?.imageMessage) {
+        targetMsg = { ...msg, message: { imageMessage: content.imageMessage } };
+        mediaType = "image";
+        mimeType = content.imageMessage.mimetype || "image/jpeg";
+        caption = content.imageMessage.caption || "";
+      } else if (
+        content?.documentMessage &&
+        (content.documentMessage.mimetype || "")
+          .toLowerCase()
+          .startsWith("image/")
+      ) {
+        targetMsg = {
+          ...msg,
+          message: { documentMessage: content.documentMessage },
+        };
+        mediaType = "image";
+        mimeType = content.documentMessage.mimetype || "image/jpeg";
+        caption =
+          content.documentMessage.caption ||
+          content.documentMessage.fileName ||
+          "";
+      } else {
+        const summary = extractMessageSummary(msg);
+        return {
+          found: true,
+          messageId: id,
+          mediaType: summary.mediaType,
+          error: "Pesan ini bukan gambar/stiker.",
+        };
+      }
+    }
+  }
+
+  let buffer: Buffer;
+  try {
+    buffer =
+      cachedBlob ||
+      ((await downloadMediaMessage(targetMsg, "buffer", {})) as Buffer);
+  } catch (error) {
+    return {
+      found: true,
+      messageId: id,
+      mediaType,
+      error: `Gagal mengunduh media (mungkin sudah kedaluwarsa di server WhatsApp): ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    };
+  }
+
+  if (!buffer || buffer.length === 0) {
+    return {
+      found: true,
+      messageId: id,
+      mediaType,
+      error: "Buffer media kosong.",
+    };
+  }
+
+  if (buffer.length > MAX_RAW_IMAGE_BYTES) {
+    const compressed = await compressImageToJpeg(buffer);
+    if (compressed && compressed.length < buffer.length) {
+      buffer = compressed;
+      mimeType = "image/jpeg";
+    }
+  }
+
+  if (buffer.length > HARD_MAX_IMAGE_BYTES) {
+    return {
+      found: true,
+      messageId: id,
+      mediaType,
+      mimeType,
+      error: `Ukuran gambar terlalu besar untuk dikirim via relay (${Math.round(buffer.length / 1024)} KB > 720 KB).`,
+    };
+  }
+
+  return {
+    found: true,
+    messageId: id,
+    mediaType,
+    mimeType,
+    ...(caption ? { caption } : {}),
+    base64: buffer.toString("base64"),
+    sizeBytes: buffer.length,
   };
 }

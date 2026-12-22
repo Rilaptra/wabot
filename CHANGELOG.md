@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2026-12-22
+
+### ✨ Added
+
+- Added `getMessageMedia` service function in `chat-query.ts` to retrieve and process message media with compression support.
+- Added `MessageMediaResult` export interface for structured media query responses.
+- Added new HTTP POST endpoint `/api/bot/messages/media` to fetch message attachments and view-once images.
+
 ## [3.1.0] - 2026-12-22
 
 ### ✨ Added

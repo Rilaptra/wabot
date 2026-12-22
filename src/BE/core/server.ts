@@ -15,6 +15,7 @@ import { generateLog, getRecentLogs, onLog } from "../utils/logger";
 import { getCommandStats, getDbStats } from "../services/database";
 import { getPoolStatus } from "../services/gemini-router";
 import {
+  getMessageMedia,
   listChats,
   readChatMessages,
   searchMessages,
@@ -547,6 +548,31 @@ export class Server {
                   error instanceof Error
                     ? error.message
                     : "Gagal mencari pesan",
+              },
+              500,
+            );
+          }
+        }
+
+        if (pathname === "/api/bot/messages/media" && req.method === "POST") {
+          try {
+            const body = (await req.json()) as { messageId?: string };
+            if (!body.messageId || !body.messageId.trim()) {
+              return json(
+                { success: false, message: "Field 'messageId' wajib diisi." },
+                400,
+              );
+            }
+            const data = await getMessageMedia(body.messageId);
+            return json({ success: true, data });
+          } catch (error) {
+            return json(
+              {
+                success: false,
+                message:
+                  error instanceof Error
+                    ? error.message
+                    : "Gagal mengambil media pesan",
               },
               500,
             );
